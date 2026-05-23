@@ -1,4 +1,4 @@
-.PHONY: all build run clean test deps frontend-build build-full
+.PHONY: all build run clean test deps frontend-build build-full docker-build docker-up docker-down docker-logs
 
 APP_NAME := rubick
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
@@ -32,3 +32,19 @@ frontend-build:
 
 # 完整构建（包含前端）
 build-full: frontend-build build
+
+# Docker 构建
+docker-build:
+	docker compose build --build-arg VERSION=$(VERSION) --build-arg BUILD_TIME=$(BUILD_TIME)
+
+# Docker 启动（后台运行）
+docker-up: docker-build
+	docker compose up -d
+
+# Docker 停止
+docker-down:
+	docker compose down
+
+# Docker 查看日志
+docker-logs:
+	docker compose logs -f

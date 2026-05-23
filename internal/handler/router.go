@@ -78,6 +78,16 @@ func (r *Router) setupStaticFiles() {
 		return
 	}
 
+	// Favicon
+	r.engine.GET("/favicon.svg", func(c *gin.Context) {
+		data, err := static.GetFavicon()
+		if err != nil {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		c.Data(http.StatusOK, "image/svg+xml", data)
+	})
+
 	// 静态资源文件
 	r.engine.GET("/assets/*filepath", func(c *gin.Context) {
 		c.FileFromFS(c.Request.URL.Path, http.FS(distFS))

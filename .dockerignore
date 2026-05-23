@@ -1,0 +1,52 @@
+# 构建产物
+bin/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# 前端
+web/node_modules/
+web/dist/
+web/.vite/
+
+# 数据
+data/
+*.db
+*.db-journal
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Git
+.git/
+.gitignore
+
+# 密钥与敏感文件
+*.pem
+*.key
+*.crt
+.env
+.env.local
+.env.*.local
+
+# macOS
+.DS_Store
+.alma-snapshots
+
+# 文档
+docs/
+*.md
+!README.md
+
+# Docker
+Dockerfile
+docker-compose*.yml
+.dockerignore
+
+# 其他
+scripts/
+rubick
