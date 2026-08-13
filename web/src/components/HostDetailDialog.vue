@@ -2,6 +2,14 @@
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { Host } from '@/api'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
 
 const props = defineProps<{
   visible: boolean
@@ -69,30 +77,27 @@ const infoItems = computed(() => {
 </script>
 
 <template>
-  <dialog :class="['modal', { 'modal-open': visible }]">
-    <div class="modal-box w-full max-w-md">
-      <div class="flex items-center justify-between mb-4">
-        <h3 class="font-bold text-lg">主机详情</h3>
-        <button class="btn btn-sm btn-ghost btn-circle" @click="handleClose">
-          <Icon icon="mdi:close" class="text-lg" />
-        </button>
-      </div>
+  <Dialog :open="visible" @update:open="(o) => emit('update:visible', o)">
+    <DialogContent class="sm:max-w-md">
+      <DialogHeader>
+        <DialogTitle>主机详情</DialogTitle>
+      </DialogHeader>
 
       <div v-if="host" class="space-y-3">
         <div
           v-for="(item, index) in infoItems"
           :key="index"
-          class="flex items-start gap-3 py-2 border-b border-base-200 last:border-0"
+          class="flex items-start gap-3 border-b border-border py-2 last:border-0"
         >
-          <span class="text-base-content/60 w-24 shrink-0 text-sm">{{ item.label }}</span>
-          <div class="flex-1 flex items-center gap-2">
-            <Icon v-if="item.icon" :icon="item.icon" class="text-lg text-base-content/60" />
+          <span class="w-24 shrink-0 text-sm text-muted-foreground">{{ item.label }}</span>
+          <div class="flex flex-1 items-center gap-2">
+            <Icon v-if="item.icon" :icon="item.icon" class="size-4 text-muted-foreground" />
             <span
               v-if="item.isStatus"
               class="flex items-center gap-1.5"
-              :class="item.isActive ? 'text-success' : 'text-error'"
+              :class="item.isActive ? 'text-emerald-500' : 'text-destructive'"
             >
-              <span class="w-2 h-2 rounded-full" :class="item.isActive ? 'bg-success' : 'bg-error'"></span>
+              <span class="h-2 w-2 rounded-full" :class="item.isActive ? 'bg-emerald-500' : 'bg-destructive'"></span>
               {{ item.value }}
             </span>
             <span v-else class="text-sm">{{ item.value }}</span>
@@ -100,12 +105,9 @@ const infoItems = computed(() => {
         </div>
       </div>
 
-      <div class="modal-action">
-        <button class="btn btn-primary" @click="handleClose">关闭</button>
-      </div>
-    </div>
-    <form method="dialog" class="modal-backdrop">
-      <button @click="handleClose">close</button>
-    </form>
-  </dialog>
+      <DialogFooter>
+        <Button @click="handleClose">关闭</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>

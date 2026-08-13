@@ -1,4 +1,5 @@
 import axios, { type AxiosInstance, type AxiosResponse } from 'axios'
+import { showToast } from '@/utils/toast'
 
 // API 响应结构
 export interface ApiResponse<T = unknown> {
@@ -50,15 +51,5 @@ request.interceptors.response.use(
     return Promise.reject(error)
   }
 )
-
-// Toast 显示函数
-function showToast(message: string, type: 'success' | 'error' | 'warning' | 'info') {
-  const toast = (window as unknown as { toast?: { [key: string]: (msg: string) => void } }).toast
-  if (toast && toast[type]) {
-    toast[type](message)
-  } else {
-    console.log(`[${type.toUpperCase()}] ${message}`)
-  }
-}
 
 export default request

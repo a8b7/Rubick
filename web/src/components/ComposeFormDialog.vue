@@ -1,101 +1,89 @@
 <template>
-  <dialog :class="['modal', { 'modal-open': visible }]">
-    <div class="modal-box w-full max-w-2xl">
-      <h3 class="font-bold text-lg mb-4">新建 Compose 项目</h3>
+  <Dialog :open="visible" @update:open="(o) => emit('update:visible', o)">
+    <DialogContent class="sm:max-w-2xl">
+      <DialogHeader>
+        <DialogTitle>新建 Compose 项目</DialogTitle>
+      </DialogHeader>
 
-      <div class="form-control mb-4">
-        <label class="label">
-          <span class="label-text">项目名称 <span class="text-error">*</span></span>
-        </label>
-        <input
+      <div class="flex flex-col gap-1.5">
+        <Label>项目名称 <span class="text-destructive">*</span></Label>
+        <Input
           v-model="form.name"
           type="text"
           placeholder="my-project"
-          class="input input-bordered w-full"
         />
       </div>
 
-      <div class="form-control mb-4">
-        <label class="label">
-          <span class="label-text">源类型 <span class="text-error">*</span></span>
-        </label>
-        <div class="flex gap-4">
-          <label class="label cursor-pointer gap-2">
-            <input type="radio" v-model="form.source_type" value="content" class="radio radio-primary" />
-            <span class="label-text">直接输入内容</span>
-          </label>
-          <label class="label cursor-pointer gap-2">
-            <input type="radio" v-model="form.source_type" value="directory" class="radio radio-primary" />
-            <span class="label-text">指定目录</span>
-          </label>
-        </div>
+      <div class="flex flex-col gap-1.5">
+        <Label>源类型 <span class="text-destructive">*</span></Label>
+        <RadioGroup v-model="form.source_type" class="flex gap-4">
+          <div class="flex items-center gap-2">
+            <RadioGroupItem id="source-content" value="content" />
+            <Label for="source-content" class="cursor-pointer">直接输入内容</Label>
+          </div>
+          <div class="flex items-center gap-2">
+            <RadioGroupItem id="source-directory" value="directory" />
+            <Label for="source-directory" class="cursor-pointer">指定目录</Label>
+          </div>
+        </RadioGroup>
       </div>
 
       <!-- 内容模式 -->
       <template v-if="form.source_type === 'content'">
-        <div class="form-control mb-4">
-          <label class="label">
-            <span class="label-text">Compose 内容 <span class="text-error">*</span></span>
-          </label>
-          <textarea
+        <div class="flex flex-col gap-1.5">
+          <Label>Compose 内容 <span class="text-destructive">*</span></Label>
+          <Textarea
             v-model="form.content"
-            class="textarea textarea-bordered h-64 w-full font-mono text-sm"
+            class="h-64 font-mono text-sm"
             placeholder="version: '3'
 services:
   web:
     image: nginx
     ports:
       - '80:80'"
-          ></textarea>
+          />
         </div>
       </template>
 
       <!-- 目录模式 -->
       <template v-else-if="form.source_type === 'directory'">
-        <div class="form-control mb-4">
-          <label class="label">
-            <span class="label-text">工作目录 <span class="text-error">*</span></span>
-          </label>
-          <div class="join w-full">
-            <input
+        <div class="flex flex-col gap-1.5">
+          <Label>工作目录 <span class="text-destructive">*</span></Label>
+          <div class="flex gap-2">
+            <Input
               v-model="form.work_dir"
               type="text"
               placeholder="/path/to/project"
-              class="input input-bordered join-item flex-1"
+              class="flex-1"
             />
-            <button
-              class="btn join-item"
+            <Button
+              variant="outline"
               :disabled="!hostId"
               @click="showDirBrowser = true"
-            >浏览</button>
+            >浏览</Button>
           </div>
         </div>
 
-        <div class="form-control mb-4">
-          <label class="label">
-            <span class="label-text">Compose 文件</span>
-          </label>
+        <div class="flex flex-col gap-1.5">
+          <Label>Compose 文件</Label>
+          <!-- 选项来自目录扫描，保留原生 select 以支持动态选项与 focus 扫描 -->
           <select
             v-model="form.compose_file"
-            class="select select-bordered w-full"
+            class="flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="!form.work_dir"
             @focus="scanComposeFiles"
           >
             <option value="">选择 compose 文件</option>
             <option v-for="file in composeFiles" :key="file" :value="file">{{ file }}</option>
           </select>
-          <label class="label">
-            <span class="label-text-alt text-base-content/60">留空则默认使用 docker-compose.yml</span>
-          </label>
+          <p class="text-xs text-muted-foreground">留空则默认使用 docker-compose.yml</p>
         </div>
 
-        <div class="form-control mb-4">
-          <label class="label">
-            <span class="label-text">环境变量文件</span>
-          </label>
+        <div class="flex flex-col gap-1.5">
+          <Label>环境变量文件</Label>
           <select
             v-model="form.env_file"
-            class="select select-bordered w-full"
+            class="flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="!form.work_dir"
             @focus="scanComposeFiles"
           >
@@ -104,12 +92,14 @@ services:
           </select>
         </div>
 
-        <div class="divider">或者上传目录</div>
+        <div class="flex items-center gap-3">
+          <Separator class="flex-1" />
+          <span class="text-xs text-muted-foreground">或者上传目录</span>
+          <Separator class="flex-1" />
+        </div>
 
-        <div class="form-control mb-4">
-          <label class="label">
-            <span class="label-text">上传目录</span>
-          </label>
+        <div class="flex flex-col gap-1.5">
+          <Label>上传目录</Label>
           <DirectoryUpload
             ref="uploadRef"
             :host-id="hostId"
@@ -120,25 +110,22 @@ services:
         </div>
       </template>
 
-      <div class="modal-action">
-        <button class="btn btn-ghost" @click="handleCancel">取消</button>
-        <button class="btn btn-primary" @click="handleSave" :disabled="saving">
-          <span v-if="saving" class="loading loading-spinner loading-sm"></span>
+      <DialogFooter>
+        <Button variant="ghost" @click="handleCancel">取消</Button>
+        <Button :disabled="saving" @click="handleSave">
+          <Spinner v-if="saving" class="size-4" />
           创建
-        </button>
-      </div>
-    </div>
-    <form method="dialog" class="modal-backdrop">
-      <button @click="handleCancel">close</button>
-    </form>
+        </Button>
+      </DialogFooter>
 
-    <!-- 目录浏览对话框 -->
-    <DirBrowser
-      v-model="showDirBrowser"
-      :host-id="hostId"
-      @select="handleDirSelect"
-    />
-  </dialog>
+      <!-- 目录浏览对话框 -->
+      <DirBrowser
+        v-model="showDirBrowser"
+        :host-id="hostId"
+        @select="handleDirSelect"
+      />
+    </DialogContent>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
@@ -147,6 +134,20 @@ import { composeApi } from '@/api'
 import { showToast } from '@/utils/toast'
 import DirBrowser from '@/components/DirBrowser.vue'
 import DirectoryUpload from '@/components/DirectoryUpload.vue'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Label } from '@/components/ui/label'
+import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
+import { Separator } from '@/components/ui/separator'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 
 const props = defineProps<{
   visible: boolean

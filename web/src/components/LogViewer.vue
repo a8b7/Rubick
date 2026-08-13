@@ -2,42 +2,47 @@
   <div class="log-viewer">
     <div class="log-toolbar">
       <div class="log-status flex items-center gap-2">
-        <span
-          class="badge badge-sm"
+        <Badge
+          variant="outline"
           :class="{
-            'badge-success': connectionStatus === 'connected',
-            'badge-warning': connectionStatus === 'connecting',
-            'badge-info': connectionStatus === 'disconnected'
+            'border-emerald-500/20 bg-emerald-500/10 text-emerald-600': connectionStatus === 'connected',
+            'border-amber-500/20 bg-amber-500/10 text-amber-600': connectionStatus === 'connecting',
+            'border-blue-500/20 bg-blue-500/10 text-blue-600': connectionStatus === 'disconnected',
           }"
         >
           {{ connectionStatusText }}
-        </span>
-        <span v-if="lineCount > 0" class="text-xs text-base-content/60">
+        </Badge>
+        <span v-if="lineCount > 0" class="text-xs text-muted-foreground">
           {{ lineCount }}/{{ maxLines }} 行
         </span>
       </div>
       <div class="log-actions flex items-center gap-2">
-        <div class="join">
-          <button class="btn btn-sm join-item" @click="togglePause">
-            <Icon :icon="paused ? 'mdi:play' : 'mdi:pause'" class="text-lg" />
+        <div class="flex items-center gap-1">
+          <Button variant="outline" size="sm" @click="togglePause">
+            <Icon :icon="paused ? 'mdi:play' : 'mdi:pause'" class="size-4" />
             {{ paused ? '恢复' : '暂停' }}
-          </button>
-          <button class="btn btn-sm join-item" @click="scrollToTop">
-            <Icon icon="mdi:arrow-up" class="text-lg" />
-          </button>
-          <button class="btn btn-sm join-item" @click="scrollToBottom">
-            <Icon icon="mdi:arrow-down" class="text-lg" />
-          </button>
-          <button class="btn btn-sm join-item" @click="clearLogs">
-            <Icon icon="mdi:delete" class="text-lg" />
-          </button>
+          </Button>
+          <Button variant="outline" size="icon-sm" @click="scrollToTop">
+            <Icon icon="mdi:arrow-up" class="size-4" />
+          </Button>
+          <Button variant="outline" size="icon-sm" @click="scrollToBottom">
+            <Icon icon="mdi:arrow-down" class="size-4" />
+          </Button>
+          <Button variant="outline" size="icon-sm" @click="clearLogs">
+            <Icon icon="mdi:delete" class="size-4" />
+          </Button>
         </div>
-        <select v-model="tailLines" class="select select-sm select-bordered w-28" @change="reconnect">
-          <option value="100">最新100行</option>
-          <option value="500">最新500行</option>
-          <option value="1000">最新1000行</option>
-          <option value="all">全部</option>
-        </select>
+        <Select v-model="tailLines" @update:model-value="reconnect">
+          <SelectTrigger class="h-7 w-28">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="100">最新100行</SelectItem>
+            <SelectItem value="500">最新500行</SelectItem>
+            <SelectItem value="1000">最新1000行</SelectItem>
+            <SelectItem value="all">全部</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
     </div>
     <div ref="logContainer" class="log-container">
@@ -60,6 +65,9 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { Icon } from '@iconify/vue'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
 
 interface LogLine {
   content: string
@@ -293,8 +301,8 @@ defineExpose({
   justify-content: space-between;
   align-items: center;
   padding: 8px 12px;
-  background: var(--fallback-b2, oklch(var(--b2) / 1));
-  border-bottom: 1px solid var(--fallback-bc, oklch(var(--bc) / 0.1));
+  background: var(--muted);
+  border-bottom: 1px solid var(--border);
   border-radius: 0.5rem 0.5rem 0 0;
 }
 

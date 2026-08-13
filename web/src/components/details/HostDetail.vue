@@ -1,132 +1,132 @@
 <template>
   <div class="host-detail">
     <div v-if="loading" class="flex justify-center py-8">
-      <span class="loading loading-spinner loading-lg"></span>
+      <Spinner class="size-6" />
     </div>
 
     <template v-else-if="host">
       <!-- 操作按钮 -->
-      <div class="flex items-center gap-2 mb-4">
-        <button class="btn btn-sm btn-primary" @click="handleTest" :disabled="testing">
-          <span v-if="testing" class="loading loading-spinner loading-sm"></span>
-          <Icon v-else icon="mdi:connection" class="text-lg" />
+      <div class="mb-4 flex items-center gap-2">
+        <Button size="sm" :disabled="testing" @click="handleTest">
+          <Spinner v-if="testing" class="size-4" />
+          <Icon v-else icon="mdi:connection" class="size-5" />
           测试连接
-        </button>
-        <button class="btn btn-sm" @click="$emit('edit', host)">
-          <Icon icon="mdi:pencil" class="text-lg" />
+        </Button>
+        <Button size="sm" variant="outline" @click="$emit('edit', host)">
+          <Icon icon="mdi:pencil" class="size-5" />
           编辑
-        </button>
-        <button
-          class="btn btn-sm btn-error"
-          @click="handleDelete"
+        </Button>
+        <Button
+          size="sm"
+          variant="destructive"
           :disabled="deleting"
+          @click="handleDelete"
         >
-          <Icon icon="mdi:delete" class="text-lg" />
+          <Icon icon="mdi:delete" class="size-5" />
           删除
-        </button>
+        </Button>
       </div>
 
       <!-- 基本信息 -->
-      <div class="card bg-base-100 shadow">
-        <div class="card-body">
-          <h3 class="card-title text-base mb-4">基本信息</h3>
-          <div class="overflow-x-auto">
-            <table class="table table-sm">
-              <tbody>
-                <tr>
-                  <td class="font-medium w-32">ID</td>
-                  <td class="font-mono text-sm">{{ host.id }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">名称</td>
-                  <td>{{ host.name }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">类型</td>
-                  <td>
-                    <span class="badge" :class="getHostTypeBadge()">
-                      {{ getHostTypeLabel() }}
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <td class="font-medium">地址</td>
-                  <td>{{ host.host || '本地' }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">状态</td>
-                  <td>
-                    <span :class="['badge', host.is_active ? 'badge-success' : 'badge-error']">
-                      {{ host.is_active ? '活跃' : '离线' }}
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <td class="font-medium">默认主机</td>
-                  <td>
-                    <span :class="['badge badge-sm', host.is_default ? 'badge-primary' : 'badge-ghost']">
-                      {{ host.is_default ? '是' : '否' }}
-                    </span>
-                  </td>
-                </tr>
-                <tr v-if="host.docker_port">
-                  <td class="font-medium">Docker 端口</td>
-                  <td>{{ host.docker_port }}</td>
-                </tr>
-                <tr v-if="host.ssh_user">
-                  <td class="font-medium">SSH 用户</td>
-                  <td>{{ host.ssh_user }}</td>
-                </tr>
-                <tr v-if="host.ssh_port">
-                  <td class="font-medium">SSH 端口</td>
-                  <td>{{ host.ssh_port }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">创建时间</td>
-                  <td>{{ formatDate(host.created_at) }}</td>
-                </tr>
-                <tr v-if="host.description">
-                  <td class="font-medium">描述</td>
-                  <td>{{ host.description }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      <Card class="shadow-sm">
+        <CardContent>
+          <CardTitle class="mb-4">基本信息</CardTitle>
+          <Table>
+            <TableBody>
+              <TableRow>
+                <TableCell class="w-32 font-medium">ID</TableCell>
+                <TableCell class="font-mono text-sm">{{ host.id }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">名称</TableCell>
+                <TableCell>{{ host.name }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">类型</TableCell>
+                <TableCell>
+                  <Badge variant="outline" :class="getHostTypeBadge()">
+                    {{ getHostTypeLabel() }}
+                  </Badge>
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">地址</TableCell>
+                <TableCell>{{ host.host || '本地' }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">状态</TableCell>
+                <TableCell>
+                  <Badge
+                    :variant="host.is_active ? 'outline' : 'destructive'"
+                    :class="host.is_active ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600' : ''"
+                  >
+                    {{ host.is_active ? '活跃' : '离线' }}
+                  </Badge>
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">默认主机</TableCell>
+                <TableCell>
+                  <Badge :variant="host.is_default ? 'default' : 'secondary'">
+                    {{ host.is_default ? '是' : '否' }}
+                  </Badge>
+                </TableCell>
+              </TableRow>
+              <TableRow v-if="host.docker_port">
+                <TableCell class="font-medium">Docker 端口</TableCell>
+                <TableCell>{{ host.docker_port }}</TableCell>
+              </TableRow>
+              <TableRow v-if="host.ssh_user">
+                <TableCell class="font-medium">SSH 用户</TableCell>
+                <TableCell>{{ host.ssh_user }}</TableCell>
+              </TableRow>
+              <TableRow v-if="host.ssh_port">
+                <TableCell class="font-medium">SSH 端口</TableCell>
+                <TableCell>{{ host.ssh_port }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">创建时间</TableCell>
+                <TableCell>{{ formatDate(host.created_at) }}</TableCell>
+              </TableRow>
+              <TableRow v-if="host.description">
+                <TableCell class="font-medium">描述</TableCell>
+                <TableCell>{{ host.description }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       <!-- Docker 信息 -->
-      <div v-if="dockerInfo" class="card bg-base-100 shadow mt-4">
-        <div class="card-body">
-          <h3 class="card-title text-base mb-4">Docker 信息</h3>
-          <div class="overflow-x-auto">
-            <table class="table table-sm">
-              <tbody>
-                <tr>
-                  <td class="font-medium w-32">版本</td>
-                  <td>{{ dockerInfo.Version }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">API 版本</td>
-                  <td>{{ dockerInfo.ApiVersion }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">操作系统</td>
-                  <td>{{ dockerInfo.Os }} {{ dockerInfo.Arch }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">内核版本</td>
-                  <td>{{ dockerInfo.KernelVersion }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      <Card v-if="dockerInfo" class="mt-4 shadow-sm">
+        <CardContent>
+          <CardTitle class="mb-4">Docker 信息</CardTitle>
+          <Table>
+            <TableBody>
+              <TableRow>
+                <TableCell class="w-32 font-medium">版本</TableCell>
+                <TableCell>{{ dockerInfo.Version }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">API 版本</TableCell>
+                <TableCell>{{ dockerInfo.ApiVersion }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">操作系统</TableCell>
+                <TableCell>{{ dockerInfo.Os }} {{ dockerInfo.Arch }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">内核版本</TableCell>
+                <TableCell>{{ dockerInfo.KernelVersion }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
     </template>
 
-    <div v-else class="text-center py-8 text-base-content/50">
-      <Icon icon="mdi:server-off" class="text-4xl mb-2" />
+    <div v-else class="py-8 text-center text-muted-foreground/50">
+      <Icon icon="mdi:server-off" class="mb-2 size-9" />
       <p>无法加载主机信息</p>
     </div>
 
@@ -141,6 +141,11 @@ import { hostApi, type Host } from '@/api'
 import { showToast } from '@/utils/toast'
 import { useHostStore } from '@/stores'
 import Confirm from '@/components/Confirm.vue'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardTitle } from '@/components/ui/card'
+import { Table, TableBody, TableRow, TableCell } from '@/components/ui/table'
+import { Badge } from '@/components/ui/badge'
+import { Spinner } from '@/components/ui/spinner'
 
 const props = defineProps<{
   hostId: string
@@ -228,16 +233,17 @@ function getHostTypeLabel(): string {
   }
 }
 
+// 返回主机类型对应的徽章配色类（迁移后使用 shadcn 语义色令牌）
 function getHostTypeBadge(): string {
   switch (host.value?.type) {
     case 'local':
-      return 'badge-success'
+      return 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600'
     case 'tcp':
-      return 'badge-info'
+      return 'border-blue-500/20 bg-blue-500/10 text-blue-600'
     case 'ssh':
-      return 'badge-warning'
+      return 'border-amber-500/20 bg-amber-500/10 text-amber-600'
     default:
-      return 'badge-ghost'
+      return 'border-border bg-muted text-muted-foreground'
   }
 }
 

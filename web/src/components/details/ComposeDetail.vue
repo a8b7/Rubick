@@ -1,170 +1,183 @@
 <template>
   <div class="compose-detail">
     <div v-if="loading" class="flex justify-center py-8">
-      <span class="loading loading-spinner loading-lg"></span>
+      <Spinner class="size-6" />
     </div>
 
     <template v-else-if="project">
       <!-- 操作按钮 -->
-      <div class="flex items-center gap-2 mb-4">
-        <button
-          class="btn btn-sm btn-success"
+      <div class="mb-4 flex items-center gap-2">
+        <Button
+          size="sm"
+          class="bg-emerald-500 text-white hover:bg-emerald-500/90"
           :disabled="operating || project.status === 'running'"
           @click="handleUp"
         >
-          <Icon icon="mdi:play" class="text-lg" />
+          <Icon icon="mdi:play" />
           启动
-        </button>
-        <button
-          class="btn btn-sm btn-warning"
+        </Button>
+        <Button
+          size="sm"
+          class="bg-amber-500 text-white hover:bg-amber-500/90"
           :disabled="operating || project.status !== 'running'"
           @click="handleDown"
         >
-          <Icon icon="mdi:stop" class="text-lg" />
+          <Icon icon="mdi:stop" />
           停止
-        </button>
-        <button
-          class="btn btn-sm btn-info"
+        </Button>
+        <Button
+          size="sm"
+          class="bg-blue-500 text-white hover:bg-blue-500/90"
           :disabled="operating || project.status !== 'running'"
           @click="handleRestart"
         >
-          <Icon icon="mdi:restart" class="text-lg" />
+          <Icon icon="mdi:restart" />
           重启
-        </button>
-        <button
-          class="btn btn-sm btn-error"
-          @click="handleDelete"
+        </Button>
+        <Button
+          variant="destructive"
+          size="sm"
           :disabled="operating"
+          @click="handleDelete"
         >
-          <Icon icon="mdi:delete" class="text-lg" />
+          <Icon icon="mdi:delete" />
           删除
-        </button>
+        </Button>
       </div>
 
       <!-- 基本信息 -->
-      <div class="card bg-base-100 shadow">
-        <div class="card-body">
-          <h3 class="card-title text-base mb-4">基本信息</h3>
+      <Card>
+        <CardContent class="p-6">
+          <CardTitle class="mb-4 text-base">基本信息</CardTitle>
           <div class="overflow-x-auto">
-            <table class="table table-sm">
-              <tbody>
-                <tr>
-                  <td class="font-medium w-32">项目名称</td>
-                  <td>{{ project.name }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">源类型</td>
-                  <td>
-                    <span
-                      class="badge"
-                      :class="project.source_type === 'directory' ? 'badge-warning' : 'badge-primary'"
+            <Table>
+              <TableBody>
+                <TableRow>
+                  <TableCell class="w-32 font-medium">项目名称</TableCell>
+                  <TableCell>{{ project.name }}</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell class="font-medium">源类型</TableCell>
+                  <TableCell>
+                    <!-- 目录模式→警告色，内容模式→主色 -->
+                    <Badge
+                      :variant="project.source_type === 'directory' ? 'default' : 'default'"
+                      :class="project.source_type === 'directory' ? 'border-amber-500/20 bg-amber-500/10 text-amber-600' : ''"
                     >
                       {{ project.source_type === 'directory' ? '目录模式' : '内容模式' }}
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <td class="font-medium">状态</td>
-                  <td>
-                    <span
-                      class="badge"
-                      :class="project.status === 'running' ? 'badge-success' : 'badge-info'"
+                    </Badge>
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell class="font-medium">状态</TableCell>
+                  <TableCell>
+                    <!-- running→成功色，其它→信息色 -->
+                    <Badge
+                      variant="default"
+                      :class="project.status === 'running'
+                        ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600'
+                        : 'border-blue-500/20 bg-blue-500/10 text-blue-600'"
                     >
                       {{ project.status }}
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <td class="font-medium">创建时间</td>
-                  <td>{{ formatDate(project.created_at) }}</td>
-                </tr>
-              </tbody>
-            </table>
+                    </Badge>
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell class="font-medium">创建时间</TableCell>
+                  <TableCell>{{ formatDate(project.created_at) }}</TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
       <!-- 服务状态 -->
-      <div class="card bg-base-100 shadow mt-4">
-        <div class="card-body">
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="card-title text-base">服务状态</h3>
-            <button class="btn btn-xs btn-ghost" @click="loadServices" :disabled="loadingServices">
+      <Card class="mt-4">
+        <CardContent class="p-6">
+          <div class="mb-4 flex items-center justify-between">
+            <CardTitle class="text-base">服务状态</CardTitle>
+            <Button variant="ghost" size="icon-xs" :disabled="loadingServices" @click="loadServices">
               <Icon icon="mdi:refresh" :class="{ 'animate-spin': loadingServices }" />
-            </button>
+            </Button>
           </div>
 
           <div v-if="loadingServices" class="flex justify-center py-4">
-            <span class="loading loading-spinner loading-md"></span>
+            <Spinner class="size-5" />
           </div>
-          <div v-else-if="services.length === 0" class="text-center py-4 text-base-content/50">
-            <Icon icon="mdi:cube-off-outline" class="text-3xl mb-2" />
+          <div v-else-if="services.length === 0" class="py-4 text-center text-muted-foreground/60">
+            <Icon icon="mdi:cube-off-outline" class="mb-2 size-8" />
             <p class="text-sm">暂无服务</p>
           </div>
           <div v-else class="overflow-x-auto">
-            <table class="table table-sm">
-              <thead>
-                <tr>
-                  <th>服务名称</th>
-                  <th>状态</th>
-                  <th>详情</th>
-                  <th>端口</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="service in services" :key="service.name">
-                  <td>{{ service.name }}</td>
-                  <td>
-                    <span
-                      class="badge badge-sm"
-                      :class="service.state === 'running' ? 'badge-success' : 'badge-error'"
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>服务名称</TableHead>
+                  <TableHead>状态</TableHead>
+                  <TableHead>详情</TableHead>
+                  <TableHead>端口</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow v-for="service in services" :key="service.name">
+                  <TableCell>{{ service.name }}</TableCell>
+                  <TableCell>
+                    <!-- running→成功色，其它→错误色 -->
+                    <Badge
+                      variant="default"
+                      :class="service.state === 'running'
+                        ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600'
+                        : 'border-destructive/20 bg-destructive/10 text-destructive'"
                     >
                       {{ service.state }}
-                    </span>
-                  </td>
-                  <td class="text-sm text-base-content/70">{{ service.status }}</td>
-                  <td class="text-sm">
+                    </Badge>
+                  </TableCell>
+                  <TableCell class="text-sm text-muted-foreground">{{ service.status }}</TableCell>
+                  <TableCell class="text-sm">
                     <span v-for="(p, i) in service.publishers" :key="i" class="mr-2">
                       {{ p.published_port }}:{{ p.target_port }}/{{ p.protocol }}
                     </span>
                     <span v-if="!service.publishers?.length">-</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
       <!-- Compose 配置 -->
-      <div class="card bg-base-100 shadow mt-4">
-        <div class="card-body">
-          <h3 class="card-title text-base mb-4">Compose 配置</h3>
+      <Card class="mt-4">
+        <CardContent class="p-6">
+          <CardTitle class="mb-4 text-base">Compose 配置</CardTitle>
 
           <!-- 目录模式 -->
           <template v-if="project.source_type === 'directory'">
             <div class="overflow-x-auto">
-              <table class="table table-sm">
-                <tbody>
-                  <tr>
-                    <td class="font-medium w-32">工作目录</td>
-                    <td><code class="bg-base-200 px-2 py-1 rounded text-sm">{{ project.work_dir }}</code></td>
-                  </tr>
-                  <tr>
-                    <td class="font-medium">Compose 文件</td>
-                    <td><code class="bg-base-200 px-2 py-1 rounded text-sm">{{ project.compose_file || 'docker-compose.yml' }}</code></td>
-                  </tr>
-                  <tr v-if="project.env_file">
-                    <td class="font-medium">环境变量文件</td>
-                    <td><code class="bg-base-200 px-2 py-1 rounded text-sm">{{ project.env_file }}</code></td>
-                  </tr>
-                </tbody>
-              </table>
+              <Table>
+                <TableBody>
+                  <TableRow>
+                    <TableCell class="w-32 font-medium">工作目录</TableCell>
+                    <TableCell><code class="rounded bg-muted px-2 py-1 text-sm">{{ project.work_dir }}</code></TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell class="font-medium">Compose 文件</TableCell>
+                    <TableCell><code class="rounded bg-muted px-2 py-1 text-sm">{{ project.compose_file || 'docker-compose.yml' }}</code></TableCell>
+                  </TableRow>
+                  <TableRow v-if="project.env_file">
+                    <TableCell class="font-medium">环境变量文件</TableCell>
+                    <TableCell><code class="rounded bg-muted px-2 py-1 text-sm">{{ project.env_file }}</code></TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
             </div>
-            <div class="alert alert-warning mt-4 text-sm">
-              <Icon icon="mdi:information" class="text-lg" />
-              <span>此项目使用服务器上的目录，compose 文件位于 {{ project.work_dir }}/{{ project.compose_file || 'docker-compose.yml' }}</span>
-            </div>
+            <Alert class="mt-4 border-amber-500/30 bg-amber-500/10 text-amber-600">
+              <Icon icon="mdi:information" />
+              <AlertDescription class="text-sm">
+                此项目使用服务器上的目录，compose 文件位于 {{ project.work_dir }}/{{ project.compose_file || 'docker-compose.yml' }}
+              </AlertDescription>
+            </Alert>
           </template>
 
           <!-- 内容模式 -->
@@ -173,12 +186,12 @@
               <pre>{{ project.content }}</pre>
             </div>
           </template>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </template>
 
-    <div v-else class="text-center py-8 text-base-content/50">
-      <Icon icon="mdi:file-document-remove-outline" class="text-4xl mb-2" />
+    <div v-else class="py-8 text-center text-muted-foreground/60">
+      <Icon icon="mdi:file-document-remove-outline" class="mb-2 size-10" />
       <p>无法加载项目信息</p>
     </div>
 
@@ -193,6 +206,12 @@ import { composeApi, type ComposeProject, type ServiceStatus } from '@/api'
 import { showToast } from '@/utils/toast'
 import { useResourceStore } from '@/stores'
 import Confirm from '@/components/Confirm.vue'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Table, TableBody, TableRow, TableCell, TableHeader, TableHead } from '@/components/ui/table'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Spinner } from '@/components/ui/spinner'
 
 const props = defineProps<{
   hostId: string

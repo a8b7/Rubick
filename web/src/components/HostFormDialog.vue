@@ -1,106 +1,98 @@
 <template>
-  <dialog :class="['modal', { 'modal-open': visible }]">
-    <div class="modal-box w-full max-w-lg">
-      <h3 class="font-bold text-lg mb-4">{{ editingHost ? '编辑主机' : '添加主机' }}</h3>
+  <Dialog :open="visible" @update:open="(o) => emit('update:visible', o)">
+    <DialogContent class="sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>{{ editingHost ? '编辑主机' : '添加主机' }}</DialogTitle>
+      </DialogHeader>
 
-      <div class="form-control mb-4">
-        <label class="label">
-          <span class="label-text">名称 <span class="text-error">*</span></span>
-        </label>
-        <input v-model="form.name" type="text" placeholder="主机名称" class="input input-bordered w-full" />
+      <div class="flex flex-col gap-1.5">
+        <Label>名称 <span class="text-destructive">*</span></Label>
+        <Input v-model="form.name" type="text" placeholder="主机名称" />
       </div>
 
-      <div class="form-control mb-4">
-        <label class="label">
-          <span class="label-text">类型 <span class="text-error">*</span></span>
-        </label>
-        <select v-model="form.type" class="select select-bordered w-full" :disabled="!!editingHost">
-          <option value="local">本地</option>
-          <option value="tcp">TCP</option>
-          <option value="ssh">SSH</option>
-        </select>
+      <div class="flex flex-col gap-1.5">
+        <Label>类型 <span class="text-destructive">*</span></Label>
+        <Select v-model="form.type" :disabled="!!editingHost">
+          <SelectTrigger class="w-full">
+            <SelectValue placeholder="选择类型" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="local">本地</SelectItem>
+            <SelectItem value="tcp">TCP</SelectItem>
+            <SelectItem value="ssh">SSH</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <template v-if="form.type !== 'local'">
-        <div class="form-control mb-4">
-          <label class="label">
-            <span class="label-text">主机地址</span>
-          </label>
-          <input v-model="form.host" type="text" placeholder="IP 或域名" class="input input-bordered w-full" />
+        <div class="flex flex-col gap-1.5">
+          <Label>主机地址</Label>
+          <Input v-model="form.host" type="text" placeholder="IP 或域名" />
         </div>
 
-        <div class="form-control mb-4">
-          <label class="label">
-            <span class="label-text">Docker 端口</span>
-          </label>
-          <input v-model.number="form.docker_port" type="number" min="1" max="65535" class="input input-bordered w-full" />
+        <div class="flex flex-col gap-1.5">
+          <Label>Docker 端口</Label>
+          <Input v-model.number="form.docker_port" type="number" :min="1" :max="65535" />
         </div>
       </template>
 
       <template v-if="form.type === 'ssh'">
-        <div class="form-control mb-4">
-          <label class="label">
-            <span class="label-text">SSH 用户</span>
-          </label>
-          <input v-model="form.ssh_user" type="text" placeholder="root" class="input input-bordered w-full" />
+        <div class="flex flex-col gap-1.5">
+          <Label>SSH 用户</Label>
+          <Input v-model="form.ssh_user" type="text" placeholder="root" />
         </div>
 
-        <div class="form-control mb-4">
-          <label class="label">
-            <span class="label-text">SSH 端口</span>
-          </label>
-          <input v-model.number="form.ssh_port" type="number" min="1" max="65535" class="input input-bordered w-full" />
+        <div class="flex flex-col gap-1.5">
+          <Label>SSH 端口</Label>
+          <Input v-model.number="form.ssh_port" type="number" :min="1" :max="65535" />
         </div>
 
-        <div class="form-control mb-4">
-          <label class="label">
-            <span class="label-text">认证方式</span>
-          </label>
-          <select v-model="form.ssh_auth_type" class="select select-bordered w-full">
-            <option value="password">密码</option>
-            <option value="key">私钥</option>
-          </select>
+        <div class="flex flex-col gap-1.5">
+          <Label>认证方式</Label>
+          <Select v-model="form.ssh_auth_type">
+            <SelectTrigger class="w-full">
+              <SelectValue placeholder="选择认证方式" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="password">密码</SelectItem>
+              <SelectItem value="key">私钥</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
-        <div v-if="form.ssh_auth_type === 'password'" class="form-control mb-4">
-          <label class="label">
-            <span class="label-text">密码</span>
-          </label>
-          <input
+        <div v-if="form.ssh_auth_type === 'password'" class="flex flex-col gap-1.5">
+          <Label>密码</Label>
+          <Input
             v-model="form.ssh_password"
             type="password"
             :placeholder="editingHost ? '留空保持原密码不变' : '请输入密码'"
-            class="input input-bordered w-full"
           />
         </div>
 
-        <div v-else class="form-control mb-4">
-          <label class="label">
-            <span class="label-text">私钥</span>
-          </label>
-          <textarea v-model="form.ssh_private_key" class="textarea textarea-bordered h-24 w-full" :placeholder="editingHost ? '留空保持原私钥不变' : ''"></textarea>
+        <div v-else class="flex flex-col gap-1.5">
+          <Label>私钥</Label>
+          <Textarea
+            v-model="form.ssh_private_key"
+            class="h-24"
+            :placeholder="editingHost ? '留空保持原私钥不变' : ''"
+          />
         </div>
       </template>
 
-      <div class="form-control mb-4">
-        <label class="label">
-          <span class="label-text">描述</span>
-        </label>
-        <textarea v-model="form.description" class="textarea textarea-bordered h-16 w-full"></textarea>
+      <div class="flex flex-col gap-1.5">
+        <Label>描述</Label>
+        <Textarea v-model="form.description" class="h-16" />
       </div>
 
-      <div class="modal-action">
-        <button class="btn btn-ghost" @click="handleCancel">取消</button>
-        <button class="btn btn-primary" @click="handleSave" :disabled="saving">
-          <span v-if="saving" class="loading loading-spinner loading-sm"></span>
+      <DialogFooter>
+        <Button variant="ghost" @click="handleCancel">取消</Button>
+        <Button :disabled="saving" @click="handleSave">
+          <Spinner v-if="saving" class="size-4" />
           保存
-        </button>
-      </div>
-    </div>
-    <form method="dialog" class="modal-backdrop">
-      <button @click="handleCancel">close</button>
-    </form>
-  </dialog>
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
@@ -108,6 +100,25 @@ import { ref, reactive, watch } from 'vue'
 import { hostApi, type Host, type CreateHostRequest } from '@/api'
 import { showToast } from '@/utils/toast'
 import { useHostStore } from '@/stores'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from '@/components/ui/select'
+import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 
 const props = defineProps<{
   visible: boolean

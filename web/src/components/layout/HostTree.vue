@@ -1,11 +1,11 @@
 <template>
   <div class="host-tree">
     <div v-if="hostStore.loading" class="flex justify-center py-8">
-      <span class="loading loading-spinner loading-md"></span>
+      <Spinner class="size-6" />
     </div>
 
-    <div v-else-if="hostStore.hosts.length === 0" class="text-center py-8 text-base-content/50">
-      <Icon icon="mdi:server-off" class="text-4xl mb-2" />
+    <div v-else-if="hostStore.hosts.length === 0" class="py-8 text-center text-muted-foreground">
+      <Icon icon="mdi:server-off" class="mb-2 size-10" />
       <p>暂无主机</p>
       <p class="text-sm">点击上方按钮添加主机</p>
     </div>
@@ -24,6 +24,7 @@
 
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
+import { Spinner } from '@/components/ui/spinner'
 import { useHostStore } from '@/stores'
 import HostTreeNode from './HostTreeNode.vue'
 

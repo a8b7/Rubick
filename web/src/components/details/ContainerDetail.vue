@@ -1,147 +1,148 @@
 <template>
   <div class="container-detail">
     <div v-if="loading" class="flex justify-center py-8">
-      <span class="loading loading-spinner loading-lg"></span>
+      <Spinner class="size-6" />
     </div>
 
     <template v-else-if="container">
       <!-- 操作按钮 -->
-      <div class="flex items-center gap-2 mb-4">
-        <button
+      <div class="mb-4 flex items-center gap-2">
+        <Button
           v-if="container.state !== 'running'"
-          class="btn btn-sm btn-success"
+          size="sm"
+          class="bg-emerald-500 text-white hover:bg-emerald-500/90"
+          :disabled="operating"
           @click="handleStart"
-          :disabled="operating"
         >
-          <Icon icon="mdi:play" class="text-lg" />
+          <Icon icon="mdi:play" class="size-5" />
           启动
-        </button>
-        <button
+        </Button>
+        <Button
           v-if="container.state === 'running'"
-          class="btn btn-sm btn-warning"
+          size="sm"
+          variant="destructive"
+          :disabled="operating"
           @click="handleStop"
-          :disabled="operating"
         >
-          <Icon icon="mdi:stop" class="text-lg" />
+          <Icon icon="mdi:stop" class="size-5" />
           停止
-        </button>
-        <button
+        </Button>
+        <Button
           v-if="container.state === 'running'"
-          class="btn btn-sm btn-info"
+          size="sm"
+          class="bg-blue-500 text-white hover:bg-blue-500/90"
+          :disabled="operating"
           @click="handleRestart"
-          :disabled="operating"
         >
-          <Icon icon="mdi:restart" class="text-lg" />
+          <Icon icon="mdi:restart" class="size-5" />
           重启
-        </button>
-        <button
-          class="btn btn-sm btn-error"
-          @click="handleDelete"
+        </Button>
+        <Button
+          size="sm"
+          variant="destructive"
           :disabled="operating"
+          @click="handleDelete"
         >
-          <Icon icon="mdi:delete" class="text-lg" />
+          <Icon icon="mdi:delete" class="size-5" />
           删除
-        </button>
+        </Button>
       </div>
 
       <!-- 基本信息 -->
-      <div class="card bg-base-100 shadow">
-        <div class="card-body">
-          <h3 class="card-title text-base mb-4">基本信息</h3>
-          <div class="overflow-x-auto">
-            <table class="table table-sm">
-              <tbody>
-                <tr>
-                  <td class="font-medium w-32">ID</td>
-                  <td class="font-mono text-sm">{{ container.id }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">名称</td>
-                  <td>{{ container.name }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">镜像</td>
-                  <td>{{ container.image }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">状态</td>
-                  <td>
-                    <span
-                      class="badge"
-                      :class="container.state === 'running' ? 'badge-success' : 'badge-error'"
-                    >
-                      {{ container.state }}
-                    </span>
-                    <span v-if="container.status" class="text-sm text-base-content/60 ml-2">
-                      {{ container.status }}
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <td class="font-medium">创建时间</td>
-                  <td>{{ formatDate(container.created) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      <Card class="shadow-sm">
+        <CardContent>
+          <CardTitle class="mb-4">基本信息</CardTitle>
+          <Table>
+            <TableBody>
+              <TableRow>
+                <TableCell class="w-32 font-medium">ID</TableCell>
+                <TableCell class="font-mono text-sm">{{ container.id }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">名称</TableCell>
+                <TableCell>{{ container.name }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">镜像</TableCell>
+                <TableCell>{{ container.image }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">状态</TableCell>
+                <TableCell>
+                  <Badge
+                    :variant="container.state === 'running' ? 'outline' : 'destructive'"
+                    :class="container.state === 'running' ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600' : ''"
+                  >
+                    {{ container.state }}
+                  </Badge>
+                  <span v-if="container.status" class="ml-2 text-sm text-muted-foreground/60">
+                    {{ container.status }}
+                  </span>
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">创建时间</TableCell>
+                <TableCell>{{ formatDate(container.created) }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       <!-- 端口映射 -->
-      <div v-if="container.ports?.length" class="card bg-base-100 shadow mt-4">
-        <div class="card-body">
-          <h3 class="card-title text-base mb-4">端口映射</h3>
-          <div class="overflow-x-auto">
-            <table class="table table-sm">
-              <thead>
-                <tr>
-                  <th>容器端口</th>
-                  <th>主机端口</th>
-                  <th>协议</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(port, index) in container.ports" :key="index">
-                  <td>{{ port.private_port }}</td>
-                  <td>{{ port.public_port || '-' }} ({{ port.ip || '0.0.0.0' }})</td>
-                  <td>{{ port.type }}</td>
-                  <td>
-                    <button
-                      v-if="port.public_port"
-                      class="btn btn-xs btn-ghost"
-                      @click="copyPort(port.ip || '0.0.0.0', port.public_port)"
-                      title="复制端口地址"
-                    >
-                      <Icon icon="mdi:content-copy" class="text-base" />
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      <Card v-if="container.ports?.length" class="mt-4 shadow-sm">
+        <CardContent>
+          <CardTitle class="mb-4">端口映射</CardTitle>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>容器端口</TableHead>
+                <TableHead>主机端口</TableHead>
+                <TableHead>协议</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="(port, index) in container.ports" :key="index">
+                <TableCell>{{ port.private_port }}</TableCell>
+                <TableCell>{{ port.public_port || '-' }} ({{ port.ip || '0.0.0.0' }})</TableCell>
+                <TableCell>{{ port.type }}</TableCell>
+                <TableCell>
+                  <Button
+                    v-if="port.public_port"
+                    variant="ghost"
+                    size="xs"
+                    title="复制端口地址"
+                    @click="copyPort(port.ip || '0.0.0.0', port.public_port)"
+                  >
+                    <Icon icon="mdi:content-copy" class="size-4" />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       <!-- 标签 -->
-      <div v-if="Object.keys(container.labels || {}).length" class="card bg-base-100 shadow mt-4">
-        <div class="card-body">
-          <h3 class="card-title text-base mb-4">标签</h3>
+      <Card v-if="Object.keys(container.labels || {}).length" class="mt-4 shadow-sm">
+        <CardContent>
+          <CardTitle class="mb-4">标签</CardTitle>
           <div class="flex flex-wrap gap-2">
-            <span
+            <Badge
               v-for="(value, key) in container.labels"
               :key="key"
-              class="badge badge-outline"
+              variant="outline"
             >
               {{ key }}={{ value }}
-            </span>
+            </Badge>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </template>
 
-    <div v-else class="text-center py-8 text-base-content/50">
-      <Icon icon="mdi:cube-off-outline" class="text-4xl mb-2" />
+    <div v-else class="py-8 text-center text-muted-foreground/50">
+      <Icon icon="mdi:cube-off-outline" class="mb-2 size-9" />
       <p>无法加载容器信息</p>
     </div>
 
@@ -156,6 +157,11 @@ import { containerApi, type Container } from '@/api'
 import { showToast } from '@/utils/toast'
 import { useResourceStore } from '@/stores'
 import Confirm from '@/components/Confirm.vue'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardTitle } from '@/components/ui/card'
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
+import { Badge } from '@/components/ui/badge'
+import { Spinner } from '@/components/ui/spinner'
 
 const props = defineProps<{
   hostId: string

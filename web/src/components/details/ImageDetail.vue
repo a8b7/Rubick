@@ -1,83 +1,81 @@
 <template>
   <div class="image-detail">
     <div v-if="loading" class="flex justify-center py-8">
-      <span class="loading loading-spinner loading-lg"></span>
+      <Spinner class="size-6" />
     </div>
 
     <template v-else-if="image">
       <!-- 操作按钮 -->
-      <div class="flex items-center gap-2 mb-4">
-        <button
-          class="btn btn-sm btn-error"
-          @click="handleDelete"
+      <div class="mb-4 flex items-center gap-2">
+        <Button
+          size="sm"
+          variant="destructive"
           :disabled="operating"
+          @click="handleDelete"
         >
-          <Icon icon="mdi:delete" class="text-lg" />
+          <Icon icon="mdi:delete" class="size-5" />
           删除镜像
-        </button>
+        </Button>
       </div>
 
       <!-- 基本信息 -->
-      <div class="card bg-base-100 shadow">
-        <div class="card-body">
-          <h3 class="card-title text-base mb-4">基本信息</h3>
-          <div class="overflow-x-auto">
-            <table class="table table-sm">
-              <tbody>
-                <tr>
-                  <td class="font-medium w-32">ID</td>
-                  <td class="font-mono text-sm">{{ image.id }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">标签</td>
-                  <td>
-                    <div class="flex flex-wrap gap-1">
-                      <span
-                        v-for="tag in image.repo_tags"
-                        :key="tag"
-                        class="badge badge-primary badge-sm"
-                      >
-                        {{ tag }}
-                      </span>
-                      <span v-if="!image.repo_tags?.length" class="text-base-content/50">
-                        &lt;none&gt;
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-                <tr>
-                  <td class="font-medium">大小</td>
-                  <td>{{ formatSize(image.size) }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">创建时间</td>
-                  <td>{{ formatDate(image.created) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      <Card class="shadow-sm">
+        <CardContent>
+          <CardTitle class="mb-4">基本信息</CardTitle>
+          <Table>
+            <TableBody>
+              <TableRow>
+                <TableCell class="w-32 font-medium">ID</TableCell>
+                <TableCell class="font-mono text-sm">{{ image.id }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">标签</TableCell>
+                <TableCell>
+                  <div class="flex flex-wrap gap-1">
+                    <Badge
+                      v-for="tag in image.repo_tags"
+                      :key="tag"
+                    >
+                      {{ tag }}
+                    </Badge>
+                    <span v-if="!image.repo_tags?.length" class="text-muted-foreground/50">
+                      &lt;none&gt;
+                    </span>
+                  </div>
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">大小</TableCell>
+                <TableCell>{{ formatSize(image.size) }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">创建时间</TableCell>
+                <TableCell>{{ formatDate(image.created) }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       <!-- 标签 -->
-      <div v-if="Object.keys(image.labels || {}).length" class="card bg-base-100 shadow mt-4">
-        <div class="card-body">
-          <h3 class="card-title text-base mb-4">标签</h3>
+      <Card v-if="Object.keys(image.labels || {}).length" class="mt-4 shadow-sm">
+        <CardContent>
+          <CardTitle class="mb-4">标签</CardTitle>
           <div class="flex flex-wrap gap-2">
-            <span
+            <Badge
               v-for="(value, key) in image.labels"
               :key="key"
-              class="badge badge-outline"
+              variant="outline"
             >
               {{ key }}={{ value }}
-            </span>
+            </Badge>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </template>
 
-    <div v-else class="text-center py-8 text-base-content/50">
-      <Icon icon="mdi:image-off-outline" class="text-4xl mb-2" />
+    <div v-else class="py-8 text-center text-muted-foreground/50">
+      <Icon icon="mdi:image-off-outline" class="mb-2 size-9" />
       <p>无法加载镜像信息</p>
     </div>
 
@@ -92,6 +90,11 @@ import { imageApi, type Image } from '@/api'
 import { showToast } from '@/utils/toast'
 import { useResourceStore } from '@/stores'
 import Confirm from '@/components/Confirm.vue'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardTitle } from '@/components/ui/card'
+import { Table, TableBody, TableRow, TableCell } from '@/components/ui/table'
+import { Badge } from '@/components/ui/badge'
+import { Spinner } from '@/components/ui/spinner'
 
 const props = defineProps<{
   hostId: string

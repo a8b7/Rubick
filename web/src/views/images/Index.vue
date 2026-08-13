@@ -1,70 +1,66 @@
 <template>
   <div class="page-container">
-    <div class="card bg-base-100 shadow-xl">
-      <div class="card-body">
-        <div class="flex justify-between items-center mb-4">
-          <h2 class="card-title">镜像列表</h2>
+    <Card class="shadow-xl py-0">
+      <CardContent class="p-6">
+        <div class="mb-4 flex items-center justify-between">
+          <CardTitle>镜像列表</CardTitle>
           <div class="flex gap-2">
-            <button class="btn" @click="showPullDialog = true">拉取镜像</button>
-            <button class="btn btn-primary" @click="refresh">刷新</button>
+            <Button variant="outline" @click="showPullDialog = true">拉取镜像</Button>
+            <Button @click="refresh">刷新</Button>
           </div>
         </div>
 
         <div v-if="loading" class="flex justify-center py-8">
-          <span class="loading loading-spinner loading-lg"></span>
+          <Spinner class="size-6" />
         </div>
-        <table v-else class="table table-zebra">
-          <thead>
-            <tr>
-              <th>仓库标签</th>
-              <th>大小</th>
-              <th>创建时间</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="image in images" :key="image.id">
-              <td>{{ image.repo_tags?.join(', ') || '<none>' }}</td>
-              <td>{{ formatSize(image.size) }}</td>
-              <td>{{ new Date(image.created * 1000).toLocaleString() }}</td>
-              <td>
-                <button class="btn btn-sm btn-error" @click="removeImage(image)">删除</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
+        <Table v-else>
+          <TableHeader>
+            <TableRow>
+              <TableHead>仓库标签</TableHead>
+              <TableHead>大小</TableHead>
+              <TableHead>创建时间</TableHead>
+              <TableHead>操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="image in images" :key="image.id">
+              <TableCell>{{ image.repo_tags?.join(', ') || '<none>' }}</TableCell>
+              <TableCell>{{ formatSize(image.size) }}</TableCell>
+              <TableCell>{{ new Date(image.created * 1000).toLocaleString() }}</TableCell>
+              <TableCell>
+                <Button size="sm" variant="destructive" @click="removeImage(image)">删除</Button>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
 
     <!-- 拉取镜像对话框 -->
-    <dialog :class="['modal', { 'modal-open': showPullDialog }]">
-      <div class="modal-box">
-        <h3 class="font-bold text-lg mb-4">拉取镜像</h3>
+    <Dialog :open="showPullDialog" @update:open="(o) => showPullDialog = o">
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>拉取镜像</DialogTitle>
+        </DialogHeader>
 
-        <div class="form-control mb-4">
-          <label class="label">
-            <span class="label-text">镜像名称</span>
-          </label>
-          <input
+        <div class="flex flex-col gap-1.5">
+          <Label>镜像名称</Label>
+          <Input
             v-model="pullImageName"
             type="text"
             placeholder="nginx:latest"
-            class="input input-bordered w-full"
           />
         </div>
 
-        <div class="modal-action">
-          <button class="btn btn-ghost" @click="showPullDialog = false">取消</button>
-          <button class="btn btn-primary" @click="pullImage" :disabled="pulling">
-            <span v-if="pulling" class="loading loading-spinner loading-sm"></span>
+        <DialogFooter>
+          <Button variant="ghost" @click="showPullDialog = false">取消</Button>
+          <Button :disabled="pulling" @click="pullImage">
+            <Spinner v-if="pulling" class="size-3.5" />
             拉取
-          </button>
-        </div>
-      </div>
-      <form method="dialog" class="modal-backdrop">
-        <button @click="showPullDialog = false">close</button>
-      </form>
-    </dialog>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <Confirm ref="confirmRef" />
   </div>
@@ -76,6 +72,13 @@ import { useHostStore } from '@/stores'
 import { imageApi, type Image } from '@/api'
 import { showToast } from '@/utils/toast'
 import Confirm from '@/components/Confirm.vue'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Card, CardContent, CardTitle } from '@/components/ui/card'
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Spinner } from '@/components/ui/spinner'
 
 const hostStore = useHostStore()
 const images = ref<Image[]>([])

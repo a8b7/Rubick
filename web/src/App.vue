@@ -3,7 +3,7 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 </script>
 
 <template>
-  <div class="h-full" data-theme="light">
+  <div class="h-full">
     <AppLayout />
   </div>
 </template>

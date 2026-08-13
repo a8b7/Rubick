@@ -1,150 +1,150 @@
 <template>
   <div class="page-container">
-    <div class="card bg-base-100 shadow-xl">
-      <div class="card-body">
-        <div class="flex items-center gap-4 mb-4">
-          <button class="btn btn-ghost" @click="$router.back()">
-            <Icon icon="mdi:arrow-left" class="text-xl" />
+    <Card class="shadow-xl py-0">
+      <CardContent class="p-6">
+        <div class="mb-4 flex items-center gap-4">
+          <Button variant="ghost" @click="$router.back()">
+            <Icon icon="mdi:arrow-left" class="size-5" />
             返回
-          </button>
-          <h2 class="card-title">容器详情: {{ container?.name }}</h2>
+          </Button>
+          <CardTitle>容器详情: {{ container?.name }}</CardTitle>
         </div>
 
-        <div v-if="container" class="overflow-x-auto">
-          <table class="table">
-            <tbody>
-              <tr>
-                <td class="font-medium w-32">ID</td>
-                <td>{{ container.id }}</td>
-              </tr>
-              <tr>
-                <td class="font-medium">名称</td>
-                <td>{{ container.name }}</td>
-              </tr>
-              <tr>
-                <td class="font-medium">镜像</td>
-                <td>{{ container.image }}</td>
-              </tr>
-              <tr>
-                <td class="font-medium">状态</td>
-                <td>
-                  <span class="badge" :class="container.state === 'running' ? 'badge-success' : 'badge-error'">
+        <div v-if="container">
+          <Table>
+            <TableBody>
+              <TableRow>
+                <TableCell class="w-32 font-medium">ID</TableCell>
+                <TableCell>{{ container.id }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">名称</TableCell>
+                <TableCell>{{ container.name }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">镜像</TableCell>
+                <TableCell>{{ container.image }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">状态</TableCell>
+                <TableCell>
+                  <Badge :class="container.state === 'running' ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600' : 'border-destructive/20 bg-destructive/10 text-destructive'">
                     {{ container.state }}
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td class="font-medium">创建时间</td>
-                <td>{{ new Date(container.created * 1000).toLocaleString() }}</td>
-              </tr>
-              <tr>
-                <td class="font-medium">状态信息</td>
-                <td>{{ container.status }}</td>
-              </tr>
-            </tbody>
-          </table>
+                  </Badge>
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">创建时间</TableCell>
+                <TableCell>{{ new Date(container.created * 1000).toLocaleString() }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">状态信息</TableCell>
+                <TableCell>{{ container.status }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
         </div>
-      </div>
-    </div>
+      </CardContent>
+    </Card>
 
     <!-- 挂载卷信息 -->
-    <div class="card bg-base-100 shadow-xl mt-4">
-      <div class="card-body">
-        <h3 class="card-title mb-4">
-          <Icon icon="mdi:folder-outline" class="mr-2" />
+    <Card class="mt-4 shadow-xl py-0">
+      <CardContent class="p-6">
+        <CardTitle class="mb-4 flex items-center gap-2">
+          <Icon icon="mdi:folder-outline" class="size-5" />
           挂载卷
-        </h3>
-        <div v-if="container?.mounts && container.mounts.length > 0" class="overflow-x-auto">
-          <table class="table table-zebra">
-            <thead>
-              <tr>
-                <th>类型</th>
-                <th>源路径</th>
-                <th>目标路径</th>
-                <th>模式</th>
-                <th>读写</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="mount in container.mounts" :key="mount.destination">
-                <td>
-                  <span class="badge badge-outline">{{ mount.type }}</span>
-                </td>
-                <td class="font-mono text-sm">{{ mount.source }}</td>
-                <td class="font-mono text-sm">{{ mount.destination }}</td>
-                <td>{{ mount.mode || '-' }}</td>
-                <td>
-                  <span class="badge" :class="mount.rw ? 'badge-success' : 'badge-warning'">
+        </CardTitle>
+        <div v-if="container?.mounts && container.mounts.length > 0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>类型</TableHead>
+                <TableHead>源路径</TableHead>
+                <TableHead>目标路径</TableHead>
+                <TableHead>模式</TableHead>
+                <TableHead>读写</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="mount in container.mounts" :key="mount.destination">
+                <TableCell>
+                  <Badge variant="outline">{{ mount.type }}</Badge>
+                </TableCell>
+                <TableCell class="font-mono text-sm">{{ mount.source }}</TableCell>
+                <TableCell class="font-mono text-sm">{{ mount.destination }}</TableCell>
+                <TableCell>{{ mount.mode || '-' }}</TableCell>
+                <TableCell>
+                  <Badge :class="mount.rw ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600' : 'border-amber-500/20 bg-amber-500/10 text-amber-600'">
                     {{ mount.rw ? 'RW' : 'RO' }}
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                  </Badge>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
         </div>
-        <div v-else class="text-center py-8 text-base-content/60">
-          <Icon icon="mdi:folder-off-outline" class="text-4xl mb-2" />
+        <div v-else class="py-8 text-center text-muted-foreground">
+          <Icon icon="mdi:folder-off-outline" class="mx-auto mb-2 size-9" />
           <p>无挂载卷</p>
         </div>
-      </div>
-    </div>
+      </CardContent>
+    </Card>
 
     <!-- 网络信息 -->
-    <div class="card bg-base-100 shadow-xl mt-4">
-      <div class="card-body">
-        <h3 class="card-title mb-4">
-          <Icon icon="mdi:network-outline" class="mr-2" />
+    <Card class="mt-4 shadow-xl py-0">
+      <CardContent class="p-6">
+        <CardTitle class="mb-4 flex items-center gap-2">
+          <Icon icon="mdi:network-outline" class="size-5" />
           网络
-        </h3>
-        <div v-if="container?.networks && container.networks.length > 0" class="overflow-x-auto">
-          <table class="table table-zebra">
-            <thead>
-              <tr>
-                <th>网络名称</th>
-                <th>IP 地址</th>
-                <th>MAC 地址</th>
-                <th>网关</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="network in container.networks" :key="network.network_id">
-                <td>
-                  <span class="badge badge-primary badge-outline">{{ network.name }}</span>
-                </td>
-                <td class="font-mono text-sm">{{ network.ip_address || '-' }}</td>
-                <td class="font-mono text-sm">{{ network.mac_address || '-' }}</td>
-                <td class="font-mono text-sm">{{ network.gateway || '-' }}</td>
-              </tr>
-            </tbody>
-          </table>
+        </CardTitle>
+        <div v-if="container?.networks && container.networks.length > 0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>网络名称</TableHead>
+                <TableHead>IP 地址</TableHead>
+                <TableHead>MAC 地址</TableHead>
+                <TableHead>网关</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="network in container.networks" :key="network.network_id">
+                <TableCell>
+                  <Badge variant="outline" class="border-primary/30 text-primary">{{ network.name }}</Badge>
+                </TableCell>
+                <TableCell class="font-mono text-sm">{{ network.ip_address || '-' }}</TableCell>
+                <TableCell class="font-mono text-sm">{{ network.mac_address || '-' }}</TableCell>
+                <TableCell class="font-mono text-sm">{{ network.gateway || '-' }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
         </div>
-        <div v-else class="text-center py-8 text-base-content/60">
-          <Icon icon="mdi:network-off-outline" class="text-4xl mb-2" />
+        <div v-else class="py-8 text-center text-muted-foreground">
+          <Icon icon="mdi:network-off-outline" class="mx-auto mb-2 size-9" />
           <p>无网络连接</p>
         </div>
-      </div>
-    </div>
+      </CardContent>
+    </Card>
 
-    <div class="card bg-base-100 shadow-xl mt-4">
-      <div class="card-body">
-        <div class="flex justify-between items-center mb-4">
-          <h3 class="card-title">实时日志</h3>
-          <span v-if="!isRunning" class="badge badge-info">容器未运行</span>
+    <Card class="mt-4 shadow-xl py-0">
+      <CardContent class="p-6">
+        <div class="mb-4 flex items-center justify-between">
+          <CardTitle>实时日志</CardTitle>
+          <Badge v-if="!isRunning" class="border-blue-500/20 bg-blue-500/10 text-blue-600">容器未运行</Badge>
         </div>
         <LogViewer
           v-if="isRunning && wsUrl"
           :ws-url="wsUrl"
           :auto-scroll="true"
         />
-        <div v-else class="log-disabled">
-          <div class="text-center py-16">
-            <Icon icon="mdi:text-box-outline" class="text-6xl text-base-content/40 mb-4" />
-            <p class="text-base-content/60 mb-4">容器未运行，无法查看实时日志</p>
-            <button class="btn btn-primary" @click="handleStart">启动容器</button>
+        <div v-else class="min-h-[300px] rounded-lg bg-muted">
+          <div class="py-16 text-center">
+            <Icon icon="mdi:text-box-outline" class="mx-auto mb-4 size-12 text-muted-foreground/40" />
+            <p class="mb-4 text-muted-foreground">容器未运行，无法查看实时日志</p>
+            <Button @click="handleStart">启动容器</Button>
           </div>
         </div>
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   </div>
 </template>
 
@@ -155,6 +155,10 @@ import { Icon } from '@iconify/vue'
 import { useHostStore } from '@/stores'
 import { containerApi, type Container } from '@/api'
 import LogViewer from '@/components/LogViewer.vue'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardTitle } from '@/components/ui/card'
+import { Table, TableBody, TableRow, TableCell, TableHeader, TableHead } from '@/components/ui/table'
+import { Badge } from '@/components/ui/badge'
 
 const route = useRoute()
 const hostStore = useHostStore()
@@ -205,11 +209,3 @@ onMounted(() => {
   }
 })
 </script>
-
-<style scoped>
-.log-disabled {
-  min-height: 300px;
-  background: var(--fallback-b2, oklch(var(--b2) / 1));
-  border-radius: 0.5rem;
-}
-</style>

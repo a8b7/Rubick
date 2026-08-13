@@ -1,78 +1,92 @@
 <template>
-  <dialog :class="['modal', { 'modal-open': visible }]">
-    <div class="modal-box w-full max-w-2xl">
-      <h3 class="font-bold text-lg mb-4">浏览目录</h3>
+  <Dialog :open="visible" @update:open="(o) => (visible = o)">
+    <DialogContent class="sm:max-w-2xl">
+      <DialogHeader>
+        <DialogTitle>浏览目录</DialogTitle>
+      </DialogHeader>
 
       <div class="browser-container">
         <!-- 面包屑导航 -->
-        <div class="breadcrumb mb-4">
-          <div class="flex items-center gap-1 flex-wrap">
+        <div class="mb-4 rounded-lg bg-muted px-3 py-2">
+          <div class="flex flex-wrap items-center gap-1">
             <template v-for="(part, index) in pathParts" :key="index">
-              <a class="link link-primary text-sm" @click="navigateTo(index)">{{ part || '/' }}</a>
-              <span v-if="index < pathParts.length - 1" class="text-base-content/40">/</span>
+              <button
+                class="text-sm text-primary hover:underline"
+                @click="navigateTo(index)"
+              >
+                {{ part || '/' }}
+              </button>
+              <span v-if="index < pathParts.length - 1" class="text-muted-foreground/40">/</span>
             </template>
           </div>
         </div>
 
         <!-- 路径输入 -->
-        <div class="join w-full mb-4">
-          <input
+        <div class="mb-4 flex w-full gap-2">
+          <Input
             v-model="currentPath"
-            type="text"
             placeholder="输入路径"
-            class="input input-bordered join-item flex-1"
+            class="flex-1"
             @keyup.enter="loadDirectory"
           />
-          <button class="btn join-item" :disabled="loading" @click="loadDirectory">跳转</button>
+          <Button variant="outline" :disabled="loading" @click="loadDirectory">跳转</Button>
         </div>
 
         <!-- 文件列表 -->
         <div v-if="loading" class="flex justify-center py-8">
-          <span class="loading loading-spinner loading-lg"></span>
+          <Spinner class="size-6" />
         </div>
-        <table v-else class="table table-zebra w-full">
-          <tbody>
-            <tr
+        <Table v-else class="w-full">
+          <TableBody>
+            <TableRow
               v-for="file in files"
               :key="file.path"
-              class="hover cursor-pointer"
+              class="cursor-pointer"
               @dblclick="handleRowDblClick(file)"
             >
-              <td class="w-12">
+              <TableCell class="w-12">
                 <Icon
                   v-if="file.is_dir"
                   icon="mdi:folder"
-                  class="text-2xl text-primary"
+                  class="size-6 text-primary"
                 />
                 <Icon
                   v-else
                   icon="mdi:file-document-outline"
-                  class="text-2xl text-base-content/60"
+                  class="size-6 text-muted-foreground"
                 />
-              </td>
-              <td>{{ file.name }}</td>
-              <td class="w-24 text-right text-sm text-base-content/60">
+              </TableCell>
+              <TableCell>{{ file.name }}</TableCell>
+              <TableCell class="w-24 text-right text-sm text-muted-foreground">
                 {{ file.is_dir ? '-' : formatSize(file.size) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
       </div>
 
-      <div class="modal-action">
-        <button class="btn btn-ghost" @click="visible = false">取消</button>
-        <button class="btn btn-primary" @click="selectCurrentDir">选择此目录</button>
-      </div>
-    </div>
-    <form method="dialog" class="modal-backdrop">
-      <button @click="visible = false">close</button>
-    </form>
-  </dialog>
+      <DialogFooter>
+        <Button variant="ghost" @click="visible = false">取消</Button>
+        <Button @click="selectCurrentDir">选择此目录</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { Icon } from '@iconify/vue'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Spinner } from '@/components/ui/spinner'
+import { Table, TableBody, TableRow, TableCell } from '@/components/ui/table'
 import { composeApi, type FileInfo } from '@/api/compose'
 import { showToast } from '@/utils/toast'
 
@@ -165,11 +179,5 @@ watch(
 <style scoped>
 .browser-container {
   min-height: 300px;
-}
-
-.breadcrumb {
-  padding: 8px 12px;
-  background: var(--fallback-b2, oklch(var(--b2) / 1));
-  border-radius: 0.5rem;
 }
 </style>

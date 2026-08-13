@@ -1,85 +1,84 @@
 <template>
   <div class="volume-detail">
     <div v-if="loading" class="flex justify-center py-8">
-      <span class="loading loading-spinner loading-lg"></span>
+      <Spinner class="size-6" />
     </div>
 
     <template v-else-if="volume">
       <!-- 操作按钮 -->
-      <div class="flex items-center gap-2 mb-4">
-        <button
-          class="btn btn-sm btn-error"
-          @click="handleDelete"
+      <div class="mb-4 flex items-center gap-2">
+        <Button
+          size="sm"
+          variant="destructive"
           :disabled="operating"
+          @click="handleDelete"
         >
-          <Icon icon="mdi:delete" class="text-lg" />
+          <Icon icon="mdi:delete" class="size-5" />
           删除卷
-        </button>
+        </Button>
       </div>
 
       <!-- 基本信息 -->
-      <div class="card bg-base-100 shadow">
-        <div class="card-body">
-          <h3 class="card-title text-base mb-4">基本信息</h3>
-          <div class="overflow-x-auto">
-            <table class="table table-sm">
-              <tbody>
-                <tr>
-                  <td class="font-medium w-32">名称</td>
-                  <td>{{ volume.name }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">驱动</td>
-                  <td>{{ volume.driver }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">挂载点</td>
-                  <td class="font-mono text-sm">{{ volume.mountpoint }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">作用域</td>
-                  <td>{{ volume.scope }}</td>
-                </tr>
-                <tr>
-                  <td class="font-medium">创建时间</td>
-                  <td>{{ volume.created_at }}</td>
-                </tr>
-                <tr v-if="volume.usage_data">
-                  <td class="font-medium">使用情况</td>
-                  <td>
-                    <span class="badge badge-info badge-sm mr-2">
-                      {{ volume.usage_data.ref_count }} 个容器使用
-                    </span>
-                    <span class="badge badge-outline badge-sm">
-                      {{ formatSize(volume.usage_data.size) }}
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      <Card class="shadow-sm">
+        <CardContent>
+          <CardTitle class="mb-4">基本信息</CardTitle>
+          <Table>
+            <TableBody>
+              <TableRow>
+                <TableCell class="w-32 font-medium">名称</TableCell>
+                <TableCell>{{ volume.name }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">驱动</TableCell>
+                <TableCell>{{ volume.driver }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">挂载点</TableCell>
+                <TableCell class="font-mono text-sm">{{ volume.mountpoint }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">作用域</TableCell>
+                <TableCell>{{ volume.scope }}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">创建时间</TableCell>
+                <TableCell>{{ volume.created_at }}</TableCell>
+              </TableRow>
+              <TableRow v-if="volume.usage_data">
+                <TableCell class="font-medium">使用情况</TableCell>
+                <TableCell>
+                  <Badge class="mr-2 border-blue-500/20 bg-blue-500/10 text-blue-600">
+                    {{ volume.usage_data.ref_count }} 个容器使用
+                  </Badge>
+                  <Badge variant="outline">
+                    {{ formatSize(volume.usage_data.size) }}
+                  </Badge>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       <!-- 标签 -->
-      <div v-if="Object.keys(volume.labels || {}).length" class="card bg-base-100 shadow mt-4">
-        <div class="card-body">
-          <h3 class="card-title text-base mb-4">标签</h3>
+      <Card v-if="Object.keys(volume.labels || {}).length" class="mt-4 shadow-sm">
+        <CardContent>
+          <CardTitle class="mb-4">标签</CardTitle>
           <div class="flex flex-wrap gap-2">
-            <span
+            <Badge
               v-for="(value, key) in volume.labels"
               :key="key"
-              class="badge badge-outline"
+              variant="outline"
             >
               {{ key }}={{ value }}
-            </span>
+            </Badge>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </template>
 
-    <div v-else class="text-center py-8 text-base-content/50">
-      <Icon icon="mdi:folder-off-outline" class="text-4xl mb-2" />
+    <div v-else class="py-8 text-center text-muted-foreground/50">
+      <Icon icon="mdi:folder-off-outline" class="mb-2 size-9" />
       <p>无法加载卷信息</p>
     </div>
 
@@ -94,6 +93,11 @@ import { volumeApi, type Volume } from '@/api'
 import { showToast } from '@/utils/toast'
 import { useResourceStore } from '@/stores'
 import Confirm from '@/components/Confirm.vue'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardTitle } from '@/components/ui/card'
+import { Table, TableBody, TableRow, TableCell } from '@/components/ui/table'
+import { Badge } from '@/components/ui/badge'
+import { Spinner } from '@/components/ui/spinner'
 
 const props = defineProps<{
   hostId: string

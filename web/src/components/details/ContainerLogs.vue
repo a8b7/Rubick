@@ -1,14 +1,14 @@
 <template>
   <div class="container-logs flex flex-col h-full">
     <div v-if="loading" class="flex justify-center py-8">
-      <span class="loading loading-spinner loading-lg"></span>
+      <Spinner class="size-6" />
     </div>
 
     <template v-else>
       <!-- 容器未运行提示 -->
-      <div v-if="!isRunning" class="flex-1 flex flex-col items-center justify-center text-base-content/40">
-        <Icon icon="mdi:text-box-outline" class="text-6xl mb-4" />
-        <p class="text-base-content/60 mb-4">容器未运行，无法查看实时日志</p>
+      <div v-if="!isRunning" class="flex-1 flex flex-col items-center justify-center text-muted-foreground/40">
+        <Icon icon="mdi:text-box-outline" class="mb-4 size-16" />
+        <p class="mb-4 text-muted-foreground/60">容器未运行，无法查看实时日志</p>
       </div>
 
       <!-- 日志查看器 -->
@@ -27,6 +27,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { containerApi, type Container } from '@/api'
 import LogViewer from '@/components/LogViewer.vue'
+import { Spinner } from '@/components/ui/spinner'
 
 const props = defineProps<{
   hostId: string

@@ -4,6 +4,7 @@ import { Icon } from '@iconify/vue'
 import { useResourceStore, useHostStore } from '@/stores'
 import { hostApi, type Host } from '@/api'
 import { showToast } from '@/utils/toast'
+import { Spinner } from '@/components/ui/spinner'
 import ResourceGroup from './ResourceGroup.vue'
 import ContextMenu, { type MenuItem } from '@/components/ContextMenu.vue'
 import HostDetailDialog from '@/components/HostDetailDialog.vue'
@@ -159,30 +160,30 @@ async function handleDelete() {
     <!-- 主机节点 -->
     <div
       :class="[
-        'flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition-colors',
-        isExpanded ? 'bg-base-200' : 'hover:bg-base-200/50'
+        'flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 transition-colors',
+        isExpanded ? 'bg-muted' : 'hover:bg-muted/50'
       ]"
       @click="toggleExpand"
       @contextmenu="handleContextMenu"
     >
       <Icon
         :icon="isExpanded ? 'mdi:chevron-down' : 'mdi:chevron-right'"
-        class="text-lg text-base-content/60"
+        class="size-5 text-muted-foreground"
       />
       <Icon
         :icon="getHostIcon()"
-        :class="['text-lg', host.is_active ? 'text-success' : 'text-error']"
+        :class="['size-5', host.is_active ? 'text-emerald-500' : 'text-destructive']"
       />
       <span class="flex-1 truncate text-sm">{{ host.name }}</span>
-      <span v-if="cache?.loading" class="loading loading-spinner loading-xs"></span>
+      <Spinner v-if="cache?.loading" class="size-3" />
       <span
         v-else-if="host.is_active"
-        class="w-2 h-2 rounded-full bg-success"
+        class="size-2 rounded-full bg-emerald-500"
         title="在线"
       ></span>
       <span
         v-else
-        class="w-2 h-2 rounded-full bg-error"
+        class="size-2 rounded-full bg-destructive"
         title="离线"
       ></span>
     </div>

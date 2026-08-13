@@ -1,7 +1,7 @@
 <template>
-  <div class="upload-container border border-base-300 rounded-lg p-4">
+  <div class="rounded-lg border border-border p-4">
     <div
-      class="upload-dropzone border-2 border-dashed border-base-300 rounded-lg p-10 text-center cursor-pointer transition-all"
+      class="flex cursor-pointer flex-col items-center rounded-lg border-2 border-dashed border-border p-10 text-center transition-all"
       :class="{ 'border-primary bg-primary/5': isDragover }"
       @dragover.prevent="isDragover = true"
       @dragleave.prevent="isDragover = false"
@@ -17,57 +17,53 @@
         class="hidden"
         @change="handleFileSelect"
       />
-      <Icon icon="mdi:cloud-upload" class="text-5xl text-base-content/40 mb-4" />
-      <div class="upload-text">
+      <Icon icon="mdi:cloud-upload" class="mb-4 size-6 text-muted-foreground" />
+      <div>
         <p>拖拽目录到此处，或点击选择目录</p>
-        <p class="text-sm text-base-content/60 mt-2">支持 webkitdirectory 的浏览器可选择整个目录</p>
+        <p class="mt-2 text-sm text-muted-foreground">支持 webkitdirectory 的浏览器可选择整个目录</p>
       </div>
     </div>
 
     <!-- 已选择的文件列表 -->
     <div v-if="selectedFiles.length > 0" class="mt-4">
-      <div class="flex justify-between items-center py-2 border-b border-base-300">
+      <div class="flex items-center justify-between border-b border-border py-2">
         <span>已选择 {{ selectedFiles.length }} 个文件</span>
-        <button class="btn btn-sm btn-error" @click="clearFiles">清空</button>
+        <Button variant="destructive" size="sm" @click="clearFiles">清空</Button>
       </div>
       <div class="max-h-52 overflow-auto">
         <div class="file-item" v-for="(file, index) in displayFiles" :key="index">
-          <Icon icon="mdi:file-document-outline" class="text-xl text-base-content/60" />
+          <Icon icon="mdi:file-document-outline" class="size-4 text-muted-foreground" />
           <span class="file-name" :title="file.webkitRelativePath || file.name">
             {{ file.webkitRelativePath || file.name }}
           </span>
-          <span class="text-sm text-base-content/60">{{ formatSize(file.size) }}</span>
+          <span class="text-sm text-muted-foreground">{{ formatSize(file.size) }}</span>
         </div>
-        <div v-if="selectedFiles.length > 10" class="text-center py-2 text-base-content/60 text-sm">
+        <div v-if="selectedFiles.length > 10" class="py-2 text-center text-sm text-muted-foreground">
           还有 {{ selectedFiles.length - 10 }} 个文件...
         </div>
       </div>
     </div>
 
     <!-- 目标路径 -->
-    <div class="mt-4">
-      <div class="join w-full">
-        <span class="btn join-item pointer-events-none">目标路径</span>
-        <input
-          v-model="targetPath"
-          type="text"
-          placeholder="输入服务器目标路径，如 /opt/myapp"
-          class="input input-bordered join-item flex-1"
-        />
-        <button class="btn join-item" :disabled="!hostId" @click="emit('browse')">浏览</button>
-      </div>
+    <div class="mt-4 flex w-full gap-2">
+      <span class="pointer-events-none inline-flex h-9 items-center rounded-md border border-border bg-muted px-3 text-sm">目标路径</span>
+      <Input
+        v-model="targetPath"
+        placeholder="输入服务器目标路径，如 /opt/myapp"
+        class="flex-1"
+      />
+      <Button variant="outline" :disabled="!hostId" @click="emit('browse')">浏览</Button>
     </div>
 
     <!-- 上传按钮 -->
     <div class="mt-4 text-right">
-      <button
-        class="btn btn-primary"
+      <Button
         :disabled="selectedFiles.length === 0 || !targetPath"
         @click="upload"
       >
-        <span v-if="uploading" class="loading loading-spinner loading-sm"></span>
+        <Spinner v-if="uploading" class="size-3.5" />
         上传到服务器
-      </button>
+      </Button>
     </div>
   </div>
 </template>
@@ -75,6 +71,9 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { Icon } from '@iconify/vue'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Spinner } from '@/components/ui/spinner'
 import { composeApi } from '@/api/compose'
 import { showToast } from '@/utils/toast'
 
@@ -219,13 +218,13 @@ defineExpose({ setTargetPath })
 .file-item {
   display: flex;
   align-items: center;
+  gap: 8px;
   padding: 8px 0;
-  border-bottom: 1px solid var(--fallback-bc, oklch(var(--bc) / 0.1));
+  border-bottom: 1px solid var(--border);
 }
 
 .file-name {
   flex: 1;
-  margin-left: 8px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

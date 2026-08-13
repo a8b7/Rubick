@@ -3,27 +3,28 @@
     <!-- 分组标题 -->
     <div
       :class="[
-        'flex items-center gap-2 px-2 py-1 rounded cursor-pointer transition-colors',
-        expanded ? 'bg-base-200/50' : 'hover:bg-base-200/30'
+        'flex cursor-pointer items-center gap-2 rounded px-2 py-1 transition-colors',
+        expanded ? 'bg-muted/50' : 'hover:bg-muted/30'
       ]"
       @click="$emit('toggle')"
     >
       <Icon
         :icon="expanded ? 'mdi:chevron-down' : 'mdi:chevron-right'"
-        class="text-sm text-base-content/50"
+        class="size-3.5 text-muted-foreground/70"
       />
-      <Icon :icon="getIcon()" class="text-base" :class="getIconColor()" />
-      <span class="text-sm text-base-content/80">{{ getLabel() }}</span>
-      <span class="text-xs text-base-content/50 ml-auto">{{ items.length }}</span>
+      <Icon :icon="getIcon()" class="size-4" :class="getIconColor()" />
+      <span class="text-sm text-foreground/80">{{ getLabel() }}</span>
+      <span class="ml-auto text-xs text-muted-foreground/70">{{ items.length }}</span>
       <!-- Compose 类型的添加按钮 -->
-      <button
+      <Button
         v-if="type === 'compose'"
-        class="btn btn-xs btn-ghost btn-circle"
-        @click.stop="$emit('create', hostId)"
+        variant="ghost"
+        size="icon-xs"
         title="创建项目"
+        @click.stop="$emit('create', hostId)"
       >
-        <Icon icon="mdi:plus" class="text-base" />
-      </button>
+        <Icon icon="mdi:plus" class="size-4" />
+      </Button>
     </div>
 
     <!-- 资源列表 -->
@@ -34,18 +35,18 @@
         <template v-for="group in composeGroups" :key="group.name">
           <div
             :class="[
-              'flex items-center gap-2 px-2 py-1 rounded cursor-pointer transition-colors',
-              'hover:bg-base-200/50'
+              'flex cursor-pointer items-center gap-2 rounded px-2 py-1 transition-colors',
+              'hover:bg-muted/50'
             ]"
             @click="toggleComposeGroup(group.name)"
           >
             <Icon
               :icon="expandedComposeGroups.has(group.name) ? 'mdi:chevron-down' : 'mdi:chevron-right'"
-              class="text-sm text-base-content/40"
+              class="size-3.5 text-muted-foreground/60"
             />
-            <Icon icon="mdi:file-document-outline" class="text-sm text-secondary" />
-            <span class="text-sm text-base-content/70">{{ group.name }}</span>
-            <span class="text-xs text-base-content/40 ml-auto">{{ group.containers.length }}</span>
+            <Icon icon="mdi:file-document-outline" class="size-3.5 text-muted-foreground" />
+            <span class="text-sm text-foreground/70">{{ group.name }}</span>
+            <span class="ml-auto text-xs text-muted-foreground/60">{{ group.containers.length }}</span>
           </div>
           <!-- 项目下的容器 -->
           <div v-show="expandedComposeGroups.has(group.name)" class="ml-4 space-y-0.5">
@@ -53,16 +54,16 @@
               v-for="item in group.containers"
               :key="(item as Container).id"
               :class="[
-                'flex items-center gap-2 px-2 py-1 rounded cursor-pointer transition-colors',
+                'flex cursor-pointer items-center gap-2 rounded px-2 py-1 transition-colors',
                 'hover:bg-primary/10 hover:text-primary'
               ]"
               @click="handleSelect(item)"
             >
               <span
-                class="w-1.5 h-1.5 rounded-full shrink-0"
-                :class="(item as Container).state === 'running' ? 'bg-success' : 'bg-error'"
+                class="size-1.5 shrink-0 rounded-full"
+                :class="(item as Container).state === 'running' ? 'bg-emerald-500' : 'bg-destructive'"
               ></span>
-              <span class="text-sm truncate flex-1">{{ (item as Container).name }}</span>
+              <span class="flex-1 truncate text-sm">{{ (item as Container).name }}</span>
             </div>
           </div>
         </template>
@@ -71,39 +72,39 @@
         <template v-if="standaloneContainers.length > 0">
           <div
             :class="[
-              'flex items-center gap-2 px-2 py-1 rounded cursor-pointer transition-colors',
-              'hover:bg-base-200/50'
+              'flex cursor-pointer items-center gap-2 rounded px-2 py-1 transition-colors',
+              'hover:bg-muted/50'
             ]"
             @click="toggleComposeGroup('__standalone__')"
           >
             <Icon
               :icon="expandedComposeGroups.has('__standalone__') ? 'mdi:chevron-down' : 'mdi:chevron-right'"
-              class="text-sm text-base-content/40"
+              class="size-3.5 text-muted-foreground/60"
             />
-            <Icon icon="mdi:cube-outline" class="text-sm text-base-content/50" />
-            <span class="text-sm text-base-content/60">独立容器</span>
-            <span class="text-xs text-base-content/40 ml-auto">{{ standaloneContainers.length }}</span>
+            <Icon icon="mdi:cube-outline" class="size-3.5 text-muted-foreground/70" />
+            <span class="text-sm text-foreground/60">独立容器</span>
+            <span class="ml-auto text-xs text-muted-foreground/60">{{ standaloneContainers.length }}</span>
           </div>
           <div v-show="expandedComposeGroups.has('__standalone__')" class="ml-4 space-y-0.5">
             <div
               v-for="item in standaloneContainers"
               :key="(item as Container).id"
               :class="[
-                'flex items-center gap-2 px-2 py-1 rounded cursor-pointer transition-colors',
+                'flex cursor-pointer items-center gap-2 rounded px-2 py-1 transition-colors',
                 'hover:bg-primary/10 hover:text-primary'
               ]"
               @click="handleSelect(item)"
             >
               <span
-                class="w-1.5 h-1.5 rounded-full shrink-0"
-                :class="(item as Container).state === 'running' ? 'bg-success' : 'bg-error'"
+                class="size-1.5 shrink-0 rounded-full"
+                :class="(item as Container).state === 'running' ? 'bg-emerald-500' : 'bg-destructive'"
               ></span>
-              <span class="text-sm truncate flex-1">{{ (item as Container).name }}</span>
+              <span class="flex-1 truncate text-sm">{{ (item as Container).name }}</span>
             </div>
           </div>
         </template>
 
-        <div v-if="items.length === 0" class="px-2 py-1 text-xs text-base-content/40">
+        <div v-if="items.length === 0" class="px-2 py-1 text-xs text-muted-foreground/60">
           暂无容器
         </div>
       </template>
@@ -114,16 +115,16 @@
           v-for="item in items"
           :key="getItemKey(item)"
           :class="[
-            'flex items-center gap-2 px-2 py-1 rounded cursor-pointer transition-colors',
+            'flex cursor-pointer items-center gap-2 rounded px-2 py-1 transition-colors',
             'hover:bg-primary/10 hover:text-primary'
           ]"
           @click="handleSelect(item)"
         >
-          <Icon :icon="getItemIcon(item)" class="text-sm text-base-content/50 shrink-0" />
-          <span class="text-sm truncate flex-1">{{ getItemName(item) }}</span>
+          <Icon :icon="getItemIcon(item)" class="size-3.5 shrink-0 text-muted-foreground/70" />
+          <span class="flex-1 truncate text-sm">{{ getItemName(item) }}</span>
         </div>
 
-        <div v-if="items.length === 0" class="px-2 py-1 text-xs text-base-content/40">
+        <div v-if="items.length === 0" class="px-2 py-1 text-xs text-muted-foreground/60">
           暂无资源
         </div>
       </template>
@@ -134,6 +135,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue'
+import { Button } from '@/components/ui/button'
 import type { Container } from '@/api/container'
 import type { Image } from '@/api/image'
 import type { Volume } from '@/api/volume'
@@ -216,20 +218,21 @@ function getIcon(): string {
   }
 }
 
+// 资源类型对应的图标颜色
 function getIconColor(): string {
   switch (props.type) {
     case 'container':
-      return 'text-info'
+      return 'text-blue-500'
     case 'image':
-      return 'text-warning'
+      return 'text-amber-500'
     case 'volume':
-      return 'text-success'
+      return 'text-emerald-500'
     case 'network':
       return 'text-primary'
     case 'compose':
-      return 'text-secondary'
+      return 'text-muted-foreground'
     default:
-      return 'text-base-content/60'
+      return 'text-muted-foreground'
   }
 }
 

@@ -1,91 +1,99 @@
 <template>
   <div class="page-container">
-    <div class="card bg-base-100 shadow-xl">
-      <div class="card-body">
-        <div class="flex justify-between items-center mb-4">
-          <h2 class="card-title">容器列表</h2>
-          <button class="btn btn-primary" @click="refresh">刷新</button>
+    <Card class="shadow-xl py-0">
+      <CardContent class="p-6">
+        <div class="mb-4 flex items-center justify-between">
+          <CardTitle>容器列表</CardTitle>
+          <Button @click="refresh">刷新</Button>
         </div>
 
         <div v-if="loading" class="flex justify-center py-8">
-          <span class="loading loading-spinner loading-lg"></span>
+          <Spinner class="size-6" />
         </div>
 
         <template v-else-if="groupedContainers.length > 0">
           <div v-for="group in groupedContainers" :key="group.name" class="mb-4">
-            <div
-              class="collapse collapse-arrow bg-base-200"
-              :class="{ 'collapse-open': activeGroups.includes(group.name) }"
+            <Collapsible
+              :open="activeGroups.includes(group.name)"
+              class="rounded-xl bg-muted"
+              @update:open="toggleGroup(group.name)"
             >
-              <input type="checkbox" :checked="activeGroups.includes(group.name)" @change="toggleGroup(group.name)" />
-              <div class="collapse-title font-medium flex items-center gap-2">
+              <CollapsibleTrigger class="flex w-full items-center gap-2 p-4 font-medium">
+                <Icon
+                  icon="mdi:chevron-down"
+                  class="size-4 transition-transform"
+                  :class="{ 'rotate-180': activeGroups.includes(group.name) }"
+                />
                 <span>{{ group.name }}</span>
-                <span class="badge badge-sm">{{ group.containers.length }}</span>
-              </div>
-              <div class="collapse-content">
-                <table class="table table-zebra">
-                  <thead>
-                    <tr>
-                      <th>名称</th>
-                      <th>镜像</th>
-                      <th>状态</th>
-                      <th>端口</th>
-                      <th>操作</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="container in group.containers" :key="container.id">
-                      <td>
-                        <a class="link link-primary" @click="viewDetail(container)">{{ container.name }}</a>
-                      </td>
-                      <td>{{ container.image }}</td>
-                      <td>
-                        <span class="badge" :class="getStateBadgeClass(container.state)">
+                <Badge variant="secondary">{{ group.containers.length }}</Badge>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>名称</TableHead>
+                      <TableHead>镜像</TableHead>
+                      <TableHead>状态</TableHead>
+                      <TableHead>端口</TableHead>
+                      <TableHead>操作</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow v-for="container in group.containers" :key="container.id">
+                      <TableCell>
+                        <a class="cursor-pointer text-primary hover:underline" @click="viewDetail(container)">{{ container.name }}</a>
+                      </TableCell>
+                      <TableCell>{{ container.image }}</TableCell>
+                      <TableCell>
+                        <Badge :class="getStateBadgeClass(container.state)">
                           {{ container.state }}
-                        </span>
-                      </td>
-                      <td>
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
                         <div v-for="(p, i) in container.ports" :key="i" class="text-sm">
                           {{ p.ip ? p.ip + ':' : '' }}{{ p.public_port }}->{{ p.private_port }}/{{ p.type }}
                         </div>
-                      </td>
-                      <td>
-                        <div class="join">
-                          <button
-                            class="btn btn-sm join-item"
+                      </TableCell>
+                      <TableCell>
+                        <div class="flex gap-2">
+                          <Button
+                            size="sm"
                             :disabled="!canStart(container.state)"
                             @click="startContainer(container)"
-                          >启动</button>
-                          <button
-                            class="btn btn-sm join-item btn-warning"
+                          >启动</Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
                             :disabled="!canStop(container.state)"
                             @click="stopContainer(container)"
-                          >停止</button>
-                          <button
-                            class="btn btn-sm join-item btn-info"
+                          >停止</Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
                             :disabled="!canRestart(container.state)"
                             @click="restartContainer(container)"
-                          >重启</button>
-                          <button
-                            class="btn btn-sm join-item btn-error"
+                          >重启</Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
                             @click="removeContainer(container)"
-                          >删除</button>
+                          >删除</Button>
                         </div>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </CollapsibleContent>
+            </Collapsible>
           </div>
         </template>
 
-        <div v-else class="text-center py-8 text-base-content/60">
-          <Icon icon="mdi:cube-outline" class="text-6xl mb-2" />
+        <div v-else class="py-8 text-center text-muted-foreground">
+          <Icon icon="mdi:cube-outline" class="mx-auto mb-2 size-12" />
           <p>暂无容器</p>
         </div>
-      </div>
-    </div>
+      </CardContent>
+    </Card>
 
     <Confirm ref="confirmRef" />
   </div>
@@ -99,6 +107,12 @@ import { useHostStore } from '@/stores'
 import { containerApi, type Container } from '@/api'
 import { showToast } from '@/utils/toast'
 import Confirm from '@/components/Confirm.vue'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardTitle } from '@/components/ui/card'
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
+import { Badge } from '@/components/ui/badge'
+import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
+import { Spinner } from '@/components/ui/spinner'
 
 interface ContainerGroup {
   name: string
@@ -140,18 +154,18 @@ const groupedContainers = computed<ContainerGroup[]>(() => {
   return result
 })
 
-// 获取状态 badge 类名
+// 获取状态 badge 颜色类名（映射到 shadcn 语义色）
 function getStateBadgeClass(state: string): string {
   switch (state) {
     case 'running':
-      return 'badge-success'
+      return 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600'
     case 'exited':
     case 'dead':
-      return 'badge-error'
+      return 'border-destructive/20 bg-destructive/10 text-destructive'
     case 'paused':
-      return 'badge-warning'
+      return 'border-amber-500/20 bg-amber-500/10 text-amber-600'
     default:
-      return 'badge-info'
+      return 'border-blue-500/20 bg-blue-500/10 text-blue-600'
   }
 }
 

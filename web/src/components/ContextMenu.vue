@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { Icon } from '@iconify/vue'
+import { Separator } from '@/components/ui/separator'
 
 export interface MenuItem {
   label?: string
@@ -93,19 +94,19 @@ const handleItemClick = (item: MenuItem) => {
       <div
         v-if="visible"
         ref="menuRef"
-        class="fixed z-50 min-w-36 py-1 bg-base-100 rounded-lg shadow-lg border border-base-300"
+        class="fixed z-50 min-w-36 rounded-lg border border-border bg-popover py-1 text-popover-foreground shadow-lg"
         :style="{ left: `${position.x}px`, top: `${position.y}px` }"
       >
         <template v-for="(item, index) in items" :key="index">
-          <div v-if="item.divider" class="divider my-1"></div>
+          <Separator v-if="item.divider" class="my-1" />
           <button
             v-else
-            class="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-base-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            :class="item.danger ? 'text-error hover:bg-error/10' : 'text-base-content'"
+            class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+            :class="item.danger ? 'text-destructive hover:bg-destructive/10' : 'text-popover-foreground'"
             :disabled="item.disabled"
             @click.stop="handleItemClick(item)"
           >
-            <Icon v-if="item.icon" :icon="item.icon" class="text-lg" />
+            <Icon v-if="item.icon" :icon="item.icon" class="size-4" />
             <span>{{ item.label }}</span>
           </button>
         </template>

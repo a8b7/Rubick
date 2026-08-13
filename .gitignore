@@ -53,3 +53,9 @@ id_rsa*
 # macOS
 .DS_Store
 .alma-snapshots
+
+# Go build cache
+.gocache/
+
+# Vite build metadata (not needed at runtime)
+internal/static/dist/.vite/

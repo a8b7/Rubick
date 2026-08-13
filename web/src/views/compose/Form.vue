@@ -1,120 +1,106 @@
 <template>
   <div class="page-container">
-    <div class="card bg-base-100 shadow-xl">
-      <div class="card-body">
-        <div class="flex items-center gap-4 mb-4">
-          <button class="btn btn-ghost" @click="$router.back()">
-            <Icon icon="mdi:arrow-left" class="text-xl" />
+    <Card class="shadow-xl">
+      <CardContent class="p-6">
+        <div class="mb-4 flex items-center gap-4">
+          <Button variant="ghost" @click="$router.back()">
+            <Icon icon="mdi:arrow-left" class="size-5" />
             返回
-          </button>
-          <h2 class="card-title">{{ isEdit ? '编辑项目' : '新建项目' }}</h2>
+          </Button>
+          <h2 class="text-lg font-semibold">{{ isEdit ? '编辑项目' : '新建项目' }}</h2>
         </div>
 
         <div class="max-w-3xl">
-          <div class="form-control mb-4">
-            <label class="label">
-              <span class="label-text">项目名称 <span class="text-error">*</span></span>
-            </label>
-            <input
+          <div class="mb-4 flex flex-col gap-1.5">
+            <Label>项目名称 <span class="text-destructive">*</span></Label>
+            <Input
               v-model="form.name"
               type="text"
               placeholder="my-project"
-              class="input input-bordered w-full"
               :disabled="isEdit"
             />
           </div>
 
-          <div class="form-control mb-4">
-            <label class="label">
-              <span class="label-text">主机 <span class="text-error">*</span></span>
-            </label>
-            <select v-model="form.host_id" class="select select-bordered w-full" :disabled="isEdit">
+          <div class="mb-4 flex flex-col gap-1.5">
+            <Label>主机 <span class="text-destructive">*</span></Label>
+            <select
+              v-model="form.host_id"
+              class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              :disabled="isEdit"
+            >
               <option value="" disabled>选择主机</option>
               <option v-for="h in hostStore.hosts" :key="h.id" :value="h.id">{{ h.name }}</option>
             </select>
           </div>
 
-          <div v-if="!isEdit" class="form-control mb-4">
-            <label class="label">
-              <span class="label-text">源类型 <span class="text-error">*</span></span>
-            </label>
+          <div v-if="!isEdit" class="mb-4 flex flex-col gap-1.5">
+            <Label>源类型 <span class="text-destructive">*</span></Label>
             <div class="flex gap-4">
-              <label class="label cursor-pointer gap-2">
-                <input type="radio" v-model="form.source_type" value="content" class="radio radio-primary" />
-                <span class="label-text">直接输入内容</span>
+              <label class="flex cursor-pointer items-center gap-2">
+                <input type="radio" v-model="form.source_type" value="content" class="size-4" />
+                <span>直接输入内容</span>
               </label>
-              <label class="label cursor-pointer gap-2">
-                <input type="radio" v-model="form.source_type" value="directory" class="radio radio-primary" />
-                <span class="label-text">指定目录</span>
+              <label class="flex cursor-pointer items-center gap-2">
+                <input type="radio" v-model="form.source_type" value="directory" class="size-4" />
+                <span>指定目录</span>
               </label>
             </div>
           </div>
 
           <!-- 内容模式 -->
           <template v-if="form.source_type === 'content'">
-            <div class="form-control mb-4">
-              <label class="label">
-                <span class="label-text">Compose 内容 <span class="text-error">*</span></span>
-              </label>
-              <textarea
+            <div class="mb-4 flex flex-col gap-1.5">
+              <Label>Compose 内容 <span class="text-destructive">*</span></Label>
+              <Textarea
                 v-model="form.content"
-                class="textarea textarea-bordered h-80 w-full font-mono"
+                class="h-80 font-mono"
                 placeholder="version: '3'
 services:
   web:
     image: nginx
     ports:
       - '80:80'"
-              ></textarea>
+              />
             </div>
           </template>
 
           <!-- 目录模式 -->
           <template v-else-if="form.source_type === 'directory'">
-            <div class="form-control mb-4">
-              <label class="label">
-                <span class="label-text">工作目录 <span class="text-error">*</span></span>
-              </label>
-              <div class="join w-full">
-                <input
+            <div class="mb-4 flex flex-col gap-1.5">
+              <Label>工作目录 <span class="text-destructive">*</span></Label>
+              <div class="flex w-full gap-2">
+                <Input
                   v-model="form.work_dir"
                   type="text"
                   placeholder="/path/to/project"
-                  class="input input-bordered join-item flex-1"
+                  class="flex-1"
                 />
-                <button
-                  class="btn join-item"
+                <Button
                   :disabled="!form.host_id"
                   @click="showDirBrowser = true"
-                >浏览</button>
+                >浏览</Button>
               </div>
             </div>
 
-            <div class="form-control mb-4">
-              <label class="label">
-                <span class="label-text">Compose 文件</span>
-              </label>
+            <div class="mb-4 flex flex-col gap-1.5">
+              <Label>Compose 文件</Label>
               <select
                 v-model="form.compose_file"
-                class="select select-bordered w-full"
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                 :disabled="!form.work_dir"
                 @focus="scanComposeFiles"
               >
                 <option value="">选择 compose 文件</option>
                 <option v-for="file in composeFiles" :key="file" :value="file">{{ file }}</option>
               </select>
-              <label class="label">
-                <span class="label-text-alt text-base-content/60">留空则默认使用 docker-compose.yml</span>
-              </label>
+              <p class="text-xs text-muted-foreground">留空则默认使用 docker-compose.yml</p>
             </div>
 
-            <div class="form-control mb-4">
-              <label class="label">
-                <span class="label-text">环境变量文件</span>
-              </label>
+            <div class="mb-4 flex flex-col gap-1.5">
+              <Label>环境变量文件</Label>
               <select
                 v-model="form.env_file"
-                class="select select-bordered w-full"
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                 :disabled="!form.work_dir"
                 @focus="scanComposeFiles"
               >
@@ -123,12 +109,14 @@ services:
               </select>
             </div>
 
-            <div class="divider">或者上传目录</div>
+            <div class="relative my-4 flex items-center">
+              <Separator class="flex-1" />
+              <span class="px-3 text-xs text-muted-foreground">或者上传目录</span>
+              <Separator class="flex-1" />
+            </div>
 
-            <div class="form-control mb-4">
-              <label class="label">
-                <span class="label-text">上传目录</span>
-              </label>
+            <div class="mb-4 flex flex-col gap-1.5">
+              <Label>上传目录</Label>
               <DirectoryUpload
                 ref="uploadRef"
                 :host-id="form.host_id"
@@ -139,16 +127,16 @@ services:
             </div>
           </template>
 
-          <div class="flex gap-2 mt-6">
-            <button class="btn btn-primary" @click="save" :disabled="saving">
-              <span v-if="saving" class="loading loading-spinner loading-sm"></span>
+          <div class="mt-6 flex gap-2">
+            <Button :disabled="saving" @click="save">
+              <Spinner v-if="saving" class="size-4" />
               保存
-            </button>
-            <button class="btn btn-ghost" @click="$router.back()">取消</button>
+            </Button>
+            <Button variant="ghost" @click="$router.back()">取消</Button>
           </div>
         </div>
-      </div>
-    </div>
+      </CardContent>
+    </Card>
 
     <!-- 目录浏览对话框 -->
     <DirBrowser
@@ -168,6 +156,13 @@ import { composeApi } from '@/api'
 import { showToast } from '@/utils/toast'
 import DirBrowser from '@/components/DirBrowser.vue'
 import DirectoryUpload from '@/components/DirectoryUpload.vue'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Label } from '@/components/ui/label'
+import { Separator } from '@/components/ui/separator'
+import { Spinner } from '@/components/ui/spinner'
 
 const route = useRoute()
 const router = useRouter()

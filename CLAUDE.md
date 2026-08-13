@@ -111,7 +111,7 @@ cd web
 # 安装依赖
 pnpm install
 
-# 开发服务器 (代理 /api 到 :8080)
+# 开发服务器 (代理 /api 到 :8081)
 pnpm run dev
 
 # 生产构建
@@ -134,8 +134,8 @@ make build-full
 # 或
 make run
 
-# 访问地址 http://localhost:8080
-# API 地址 http://localhost:8080/api/v1/
+# 访问地址 http://localhost:8081
+# API 地址 http://localhost:8081/api/v1/
 ```
 
 ## 核心模式
@@ -151,7 +151,7 @@ make run
 
 ### 前端
 - **Vue 3 + TypeScript + Vite 7**
-- **Tailwind CSS v4 + DaisyUI v5** 样式框架（不是 Element Plus）
+- **Tailwind CSS v4 + shadcn/ui（shadcn-vue）** 样式框架（组件位于 `web/src/components/ui/`，不是 Element Plus/DaisyUI）
 - **Pinia** 状态管理（`useHostStore` 管理当前 Docker 主机）
 - **Vue Router 4** 懒加载路由
 - **Axios** API 调用，基础 URL `/api/v1`
@@ -190,12 +190,12 @@ make run
 ## 配置
 
 默认配置在 `configs/config.yaml`:
-- 服务器: `0.0.0.0:8080`
+- 服务器: `0.0.0.0:8081`
 - 数据库: SQLite 位于 `./data/rubick.db`
 - 环境变量前缀: `RUBICK_`
 
 ## 注意事项
 
 - SQLite 需要 CGO_ENABLED=1（使用 CGO sqlite 驱动）
-- 前端开发服务器运行在端口 3000，代理 API 到后端 8080
+- 前端开发服务器运行在端口 3000，代理 API 到后端 8081
 - 生产构建通过 `internal/static` 将前端嵌入 Go 二进制文件

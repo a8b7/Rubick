@@ -1,66 +1,74 @@
 <template>
   <div class="page-container">
-    <div class="card bg-base-100 shadow-xl">
-      <div class="card-body">
-        <div class="flex justify-between items-center mb-4">
-          <h2 class="card-title">Compose 项目</h2>
-          <button class="btn btn-primary" @click="$router.push('/compose/create')">新建项目</button>
+    <Card class="shadow-xl">
+      <CardContent class="p-6">
+        <div class="mb-4 flex items-center justify-between">
+          <CardTitle>Compose 项目</CardTitle>
+          <Button @click="$router.push('/compose/create')">新建项目</Button>
         </div>
 
         <div v-if="loading" class="flex justify-center py-8">
-          <span class="loading loading-spinner loading-lg"></span>
+          <Spinner class="size-6" />
         </div>
-        <table v-else class="table table-zebra">
-          <thead>
-            <tr>
-              <th>项目名称</th>
-              <th>主机</th>
-              <th>状态</th>
-              <th>创建时间</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="project in projects" :key="project.id">
-              <td>{{ project.name }}</td>
-              <td>{{ project.host?.name || '-' }}</td>
-              <td>
-                <span class="badge" :class="project.status === 'running' ? 'badge-success' : 'badge-info'">
+        <Table v-else>
+          <TableHeader>
+            <TableRow>
+              <TableHead>项目名称</TableHead>
+              <TableHead>主机</TableHead>
+              <TableHead>状态</TableHead>
+              <TableHead>创建时间</TableHead>
+              <TableHead>操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="project in projects" :key="project.id">
+              <TableCell>{{ project.name }}</TableCell>
+              <TableCell>{{ project.host?.name || '-' }}</TableCell>
+              <TableCell>
+                <Badge
+                  :class="project.status === 'running'
+                    ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600'
+                    : 'border-blue-500/20 bg-blue-500/10 text-blue-600'"
+                >
                   {{ project.status }}
-                </span>
-              </td>
-              <td>{{ new Date(project.created_at).toLocaleString() }}</td>
-              <td>
-                <div class="join">
-                  <button
-                    class="btn btn-sm join-item btn-success"
+                </Badge>
+              </TableCell>
+              <TableCell>{{ new Date(project.created_at).toLocaleString() }}</TableCell>
+              <TableCell>
+                <div class="flex gap-2">
+                  <Button
+                    size="sm"
                     :disabled="project.status === 'running'"
                     @click="composeUp(project)"
-                  >启动</button>
-                  <button
-                    class="btn btn-sm join-item btn-warning"
+                  >启动</Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
                     :disabled="project.status !== 'running'"
                     @click="composeDown(project)"
-                  >停止</button>
-                  <button
-                    class="btn btn-sm join-item"
+                  >停止</Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
                     @click="$router.push(`/compose/${project.id}`)"
-                  >详情</button>
-                  <button
-                    class="btn btn-sm join-item"
+                  >详情</Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
                     @click="$router.push(`/compose/${project.id}/edit`)"
-                  >编辑</button>
-                  <button
-                    class="btn btn-sm join-item btn-error"
+                  >编辑</Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
                     @click="deleteProject(project)"
-                  >删除</button>
+                  >删除</Button>
                 </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
 
     <Confirm ref="confirmRef" />
   </div>
@@ -71,6 +79,11 @@ import { ref, onMounted } from 'vue'
 import { composeApi, type ComposeProject } from '@/api'
 import { showToast } from '@/utils/toast'
 import Confirm from '@/components/Confirm.vue'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardTitle } from '@/components/ui/card'
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
+import { Badge } from '@/components/ui/badge'
+import { Spinner } from '@/components/ui/spinner'
 
 const projects = ref<ComposeProject[]>([])
 const loading = ref(false)

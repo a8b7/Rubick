@@ -1,32 +1,32 @@
 <template>
-  <div class="main-panel flex-1 flex flex-col h-full bg-base-200 overflow-hidden">
+  <div class="main-panel flex h-full flex-1 flex-col overflow-hidden bg-muted">
     <!-- 空状态 -->
     <div
       v-if="!resourceStore.selection"
-      class="flex-1 flex flex-col items-center justify-center text-base-content/40"
+      class="flex flex-1 flex-col items-center justify-center text-muted-foreground/60"
     >
-      <Icon icon="mdi:cursor-default-click" class="text-8xl mb-4" />
+      <Icon icon="mdi:cursor-default-click" class="mb-4 size-20" />
       <p class="text-lg">从左侧选择一个资源</p>
-      <p class="text-sm mt-2">展开主机查看容器、镜像、卷和网络</p>
+      <p class="mt-2 text-sm">展开主机查看容器、镜像、卷和网络</p>
     </div>
 
     <!-- 详情内容 -->
     <template v-else>
       <!-- 面包屑导航 -->
-      <div class="h-[50px] flex items-center px-4 border-b border-base-content/10 bg-base-100">
+      <div class="flex h-[50px] items-center border-b border-border bg-card px-4">
         <div class="flex items-center gap-2 text-sm">
-          <Icon :icon="getTypeIcon()" class="text-lg" :class="getTypeIconColor()" />
+          <Icon :icon="getTypeIcon()" class="size-5" :class="getTypeIconColor()" />
           <span class="font-medium">{{ getHostName() }}</span>
-          <Icon icon="mdi:chevron-right" class="text-base-content/40" />
-          <span class="text-base-content/60">{{ getTypeLabel() }}</span>
-          <Icon icon="mdi:chevron-right" class="text-base-content/40" />
+          <Icon icon="mdi:chevron-right" class="size-4 text-muted-foreground/60" />
+          <span class="text-muted-foreground">{{ getTypeLabel() }}</span>
+          <Icon icon="mdi:chevron-right" class="size-4 text-muted-foreground/60" />
           <span class="text-primary">{{ resourceStore.selection.name }}</span>
         </div>
 
         <!-- 刷新按钮 -->
-        <button class="btn btn-sm btn-ghost ml-auto" @click="handleRefresh">
+        <Button variant="ghost" size="sm" class="ml-auto" @click="handleRefresh">
           <Icon icon="mdi:refresh" :class="{ 'animate-spin': refreshing }" />
-        </button>
+        </Button>
       </div>
 
       <!-- Tab 切换器 -->
@@ -49,6 +49,7 @@
 import { ref, computed, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useResourceStore, useHostStore } from '@/stores'
+import { Button } from '@/components/ui/button'
 import TabSwitcher from './TabSwitcher.vue'
 import DetailPanel from './DetailPanel.vue'
 
@@ -97,22 +98,23 @@ function getTypeIcon(): string {
   }
 }
 
+// 资源类型对应的图标颜色（映射到 shadcn 语义色 / Tailwind 色）
 function getTypeIconColor(): string {
   switch (resourceStore.selection?.type) {
     case 'host':
       return 'text-primary'
     case 'container':
-      return 'text-info'
+      return 'text-blue-500'
     case 'image':
-      return 'text-warning'
+      return 'text-amber-500'
     case 'volume':
-      return 'text-success'
+      return 'text-emerald-500'
     case 'network':
-      return 'text-secondary'
+      return 'text-muted-foreground'
     case 'compose':
-      return 'text-secondary'
+      return 'text-muted-foreground'
     default:
-      return 'text-base-content/60'
+      return 'text-muted-foreground'
   }
 }
 

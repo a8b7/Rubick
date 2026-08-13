@@ -2,68 +2,68 @@
   <div class="container-terminal flex flex-col h-full">
     <!-- 终端配置 -->
     <div v-if="!connected" class="mb-4">
-      <div class="card bg-base-100 shadow">
-        <div class="card-body">
-          <h3 class="card-title text-base mb-4">终端配置</h3>
+      <Card>
+        <CardContent class="p-6">
+          <CardTitle class="mb-4 text-base">终端配置</CardTitle>
 
           <div class="grid grid-cols-2 gap-4">
-            <div class="form-control">
-              <label class="label">
-                <span class="label-text">命令</span>
-              </label>
-              <select v-model="config.command" class="select select-bordered select-sm">
-                <option value="/bin/sh">/bin/sh</option>
-                <option value="/bin/bash">/bin/bash</option>
-                <option value="/bin/ash">/bin/ash</option>
-              </select>
+            <div class="flex flex-col gap-1.5">
+              <Label>命令</Label>
+              <Select v-model="config.command">
+                <SelectTrigger class="h-8 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="/bin/sh">/bin/sh</SelectItem>
+                  <SelectItem value="/bin/bash">/bin/bash</SelectItem>
+                  <SelectItem value="/bin/ash">/bin/ash</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
-            <div class="form-control">
-              <label class="label">
-                <span class="label-text">用户</span>
-              </label>
-              <input
+            <div class="flex flex-col gap-1.5">
+              <Label>用户</Label>
+              <Input
                 v-model="config.user"
                 type="text"
                 placeholder="root"
-                class="input input-bordered input-sm"
               />
             </div>
           </div>
 
-          <div class="card-actions mt-4">
-            <button
-              class="btn btn-primary btn-sm"
-              @click="connectTerminal"
+          <div class="mt-4">
+            <Button
+              size="sm"
               :disabled="connecting"
+              @click="connectTerminal"
             >
-              <span v-if="connecting" class="loading loading-spinner loading-sm"></span>
-              <Icon v-else icon="mdi:console" class="text-lg" />
+              <Spinner v-if="connecting" class="size-4" />
+              <Icon v-else icon="mdi:console" />
               连接终端
-            </button>
+            </Button>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </div>
 
     <!-- 终端区域 -->
     <div v-show="connected" class="terminal-wrapper flex-1 flex flex-col">
-      <div class="terminal-toolbar flex items-center justify-between px-3 py-2 bg-base-100 rounded-t-lg border border-base-content/10 border-b-0 shrink-0">
+      <div class="terminal-toolbar flex items-center justify-between rounded-t-lg border border-border border-b-0 bg-card px-3 py-2 shrink-0">
         <div class="flex items-center gap-2 text-sm">
-          <Icon icon="mdi:console" class="text-lg text-primary" />
+          <Icon icon="mdi:console" class="size-5 text-primary" />
           <span>{{ config.command }}</span>
         </div>
-        <button class="btn btn-xs btn-ghost" @click="disconnect">
-          <Icon icon="mdi:close" class="text-lg" />
+        <Button variant="ghost" size="xs" @click="disconnect">
+          <Icon icon="mdi:close" />
           断开
-        </button>
+        </Button>
       </div>
       <div ref="terminalContainer" class="terminal-container flex-1"></div>
     </div>
 
     <!-- 容器未运行提示 -->
-    <div v-if="!isRunning && !connected" class="flex-1 flex flex-col items-center justify-center text-base-content/50">
-      <Icon icon="mdi:cube-off-outline" class="text-4xl mb-2" />
+    <div v-if="!isRunning && !connected" class="flex-1 flex flex-col items-center justify-center text-muted-foreground/60">
+      <Icon icon="mdi:cube-off-outline" class="mb-2 size-10" />
       <p>容器未运行，无法打开终端</p>
     </div>
   </div>
@@ -77,6 +77,12 @@ import { showToast } from '@/utils/toast'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
+import { Spinner } from '@/components/ui/spinner'
 
 const props = defineProps<{
   hostId: string
@@ -263,7 +269,7 @@ onUnmounted(() => {
 
 .terminal-container {
   background: #1e1e1e;
-  border: 1px solid oklch(var(--bc) / 0.1);
+  border: 1px solid var(--border);
   border-radius: 0 0 0.5rem 0.5rem;
   padding: 8px;
 }

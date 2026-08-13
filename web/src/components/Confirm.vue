@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import { ref, reactive } from 'vue'
 import { Icon } from '@iconify/vue'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from '@/components/ui/alert-dialog'
+import { Checkbox } from '@/components/ui/checkbox'
+import { cn } from '@/lib/utils'
 
 interface ConfirmOption {
   key: string
@@ -22,19 +34,20 @@ interface ConfirmResult {
   options?: Record<string, boolean>
 }
 
-const visible = ref(false)
+const open = ref(false)
 const options = ref<ConfirmOptions>({
   title: '',
   message: '',
   confirmText: '确认',
   cancelText: '取消',
   type: 'info',
-  options: []
+  options: [],
 })
 
 const optionValues = reactive<Record<string, boolean>>({})
-
 let resolvePromise: ((value: ConfirmResult) => void) | null = null
+// 标记本次确认是否已解决，避免重复 resolve（点击确认/取消与关闭事件可能重叠触发）
+let resolved = false
 
 const confirm = (opts: ConfirmOptions): Promise<ConfirmResult> => {
   options.value = {
@@ -43,7 +56,7 @@ const confirm = (opts: ConfirmOptions): Promise<ConfirmResult> => {
     confirmText: opts.confirmText || '确认',
     cancelText: opts.cancelText || '取消',
     type: opts.type || 'info',
-    options: opts.options || []
+    options: opts.options || [],
   }
 
   // 初始化选项值
@@ -52,7 +65,8 @@ const confirm = (opts: ConfirmOptions): Promise<ConfirmResult> => {
     optionValues[opt.key] = opt.default || false
   })
 
-  visible.value = true
+  resolved = false
+  open.value = true
 
   return new Promise((resolve) => {
     resolvePromise = resolve
@@ -60,7 +74,8 @@ const confirm = (opts: ConfirmOptions): Promise<ConfirmResult> => {
 }
 
 const handleConfirm = () => {
-  visible.value = false
+  if (resolved) return
+  resolved = true
   const result: ConfirmResult = { confirmed: true }
   if (options.value.options && options.value.options.length > 0) {
     result.options = { ...optionValues }
@@ -70,94 +85,85 @@ const handleConfirm = () => {
 }
 
 const handleCancel = () => {
-  visible.value = false
+  if (resolved) return
+  resolved = true
   resolvePromise?.({ confirmed: false })
   resolvePromise = null
 }
 
-const getIconClass = () => {
-  const classes: Record<string, string> = {
-    danger: 'text-error',
-    warning: 'text-warning',
-    info: 'text-info'
-  }
-  return classes[options.value.type || 'info']
+// 通过遮罩/ESC 关闭时，视为取消
+const onOpenChange = (val: boolean) => {
+  open.value = val
+  if (!val) handleCancel()
 }
 
+// 按类型映射图标与颜色
 const getIcon = (): string => {
   const icons: Record<string, string> = {
     danger: 'mdi:alert-circle',
     warning: 'mdi:alert',
-    info: 'mdi:information'
+    info: 'mdi:information',
   }
   return icons[options.value.type || 'info'] || 'mdi:information'
 }
 
-const getButtonClass = () => {
+const getIconClass = () => {
   const classes: Record<string, string> = {
-    danger: 'btn-error',
-    warning: 'btn-warning',
-    info: 'btn-primary'
+    danger: 'text-destructive',
+    warning: 'text-amber-500',
+    info: 'text-blue-500',
   }
   return classes[options.value.type || 'info']
-}
-
-// Make confirm available globally
-if (typeof window !== 'undefined') {
-  (window as unknown as { confirm: typeof confirm }).confirm = confirm
 }
 
 defineExpose({ confirm })
 </script>
 
 <template>
-  <dialog
-    :class="['modal', { 'modal-open': visible }]"
-  >
-    <div class="modal-box">
-      <div class="flex items-start gap-4">
-        <Icon
-          :icon="getIcon()"
-          class="text-3xl shrink-0"
-          :class="getIconClass()"
-        />
-        <div class="flex-1">
-          <h3 class="font-bold text-lg mb-2">{{ options.title }}</h3>
-          <p class="py-2 text-base-content/80">{{ options.message }}</p>
-
-          <!-- 额外选项 -->
-          <div v-if="options.options && options.options.length > 0" class="mt-4 space-y-2">
-            <label
-              v-for="opt in options.options"
-              :key="opt.key"
-              class="flex items-center gap-2 cursor-pointer"
-            >
-              <input
-                type="checkbox"
-                v-model="optionValues[opt.key]"
-                class="checkbox checkbox-sm"
-              />
-              <span class="text-sm">{{ opt.label }}</span>
-            </label>
+  <AlertDialog :open="open" @update:open="onOpenChange">
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <div class="flex items-start gap-3">
+          <Icon
+            :icon="getIcon()"
+            class="size-6 shrink-0"
+            :class="getIconClass()"
+          />
+          <div class="flex-1">
+            <AlertDialogTitle>{{ options.title }}</AlertDialogTitle>
+            <AlertDialogDescription class="pt-1">
+              {{ options.message }}
+            </AlertDialogDescription>
           </div>
         </div>
-      </div>
-      <div class="modal-action">
-        <button
-          class="btn btn-ghost"
-          @click="handleCancel"
+      </AlertDialogHeader>
+
+      <!-- 额外勾选项 -->
+      <div
+        v-if="options.options && options.options.length > 0"
+        class="flex flex-col gap-2"
+      >
+        <label
+          v-for="opt in options.options"
+          :key="opt.key"
+          class="flex cursor-pointer items-center gap-2 text-sm"
         >
+          <Checkbox v-model:checked="optionValues[opt.key]" />
+          <span>{{ opt.label }}</span>
+        </label>
+      </div>
+
+      <AlertDialogFooter>
+        <AlertDialogCancel @click="handleCancel">
           {{ options.cancelText }}
-        </button>
-        <button
-          class="btn"
-          :class="getButtonClass()"
+        </AlertDialogCancel>
+        <AlertDialogAction
+          :class="cn(options.type === 'danger' && 'bg-destructive text-white hover:bg-destructive/90')"
           @click="handleConfirm"
         >
           {{ options.confirmText }}
-        </button>
-      </div>
-    </div>
-    <div class="modal-backdrop" @click="handleCancel"></div>
-  </dialog>
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
 </template>

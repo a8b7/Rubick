@@ -1,24 +1,24 @@
 <template>
   <div class="compose-logs">
     <div v-if="!project" class="flex justify-center py-8">
-      <span class="loading loading-spinner loading-lg"></span>
+      <Spinner class="size-6" />
     </div>
 
     <template v-else>
       <!-- 项目未运行时显示提示 -->
-      <div v-if="project.status !== 'running'" class="log-disabled">
-        <div class="text-center py-16">
-          <Icon icon="mdi:text-box-outline" class="text-6xl text-base-content/40 mb-4" />
-          <p class="text-base-content/60 mb-4">项目未运行，无法查看实时日志</p>
-          <button
-            class="btn btn-primary btn-sm"
-            @click="handleUp"
+      <div v-if="project.status !== 'running'" class="log-disabled bg-muted rounded-lg">
+        <div class="py-16 text-center">
+          <Icon icon="mdi:text-box-outline" class="mb-4 size-16 text-muted-foreground/40" />
+          <p class="mb-4 text-muted-foreground/60">项目未运行，无法查看实时日志</p>
+          <Button
+            size="sm"
             :disabled="operating"
+            @click="handleUp"
           >
-            <span v-if="operating" class="loading loading-spinner loading-sm"></span>
-            <Icon v-else icon="mdi:play" class="text-lg" />
+            <Spinner v-if="operating" class="size-4" />
+            <Icon v-else icon="mdi:play" />
             启动项目
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -38,6 +38,8 @@ import { Icon } from '@iconify/vue'
 import { composeApi, type ComposeProject } from '@/api'
 import { showToast } from '@/utils/toast'
 import LogViewer from '@/components/LogViewer.vue'
+import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 
 const props = defineProps<{
   hostId: string
@@ -94,7 +96,5 @@ onMounted(loadProject)
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--fallback-b2, oklch(var(--b2) / 1));
-  border-radius: 0.5rem;
 }
 </style>
