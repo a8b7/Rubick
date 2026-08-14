@@ -53,67 +53,102 @@ func CreateHost(host *model.Host) error {
 	return database.GetDB().Create(host).Error
 }
 
-// UpdateHost 更新主机
-func UpdateHost(id string, updates *model.Host) error {
-	// 构建更新映射，只更新非空字段
+// UpdateHost 按提交的字段更新主机（fields 为请求 JSON 解析后的映射，
+// 只更新出现的键，避免把未提交的 is_active/skip_tls_verify 等字段误清零）
+func UpdateHost(id string, fields map[string]interface{}) error {
 	updateMap := map[string]interface{}{}
 
-	if updates.Name != "" {
-		updateMap["name"] = updates.Name
+	if v, ok := fields["name"]; ok {
+		if s, _ := v.(string); s != "" {
+			updateMap["name"] = s
+		}
 	}
-	if updates.Host != "" {
-		updateMap["host"] = updates.Host
+	if v, ok := fields["host"]; ok {
+		if s, _ := v.(string); s != "" {
+			updateMap["host"] = s
+		}
 	}
-	if updates.Type != "" {
-		updateMap["type"] = updates.Type
+	if v, ok := fields["type"]; ok {
+		if s, _ := v.(string); s != "" {
+			updateMap["type"] = s
+		}
 	}
-
-	// 布尔字段直接更新
-	updateMap["is_default"] = updates.IsDefault
-	updateMap["is_active"] = updates.IsActive
-	updateMap["skip_tls_verify"] = updates.SkipTLSVerify
-
-	// 可选字段
-	if updates.Description != "" {
-		updateMap["description"] = updates.Description
-	}
-	if updates.DockerPort != 0 {
-		updateMap["docker_port"] = updates.DockerPort
+	if v, ok := fields["description"]; ok {
+		updateMap["description"], _ = v.(string)
 	}
 
-	// SSH 配置 - 只在 SSH 类型且有值时更新
-	if updates.SSHUser != "" {
-		updateMap["ssh_user"] = updates.SSHUser
+	// 布尔字段仅在请求中明确提供时才更新
+	if v, ok := fields["is_default"]; ok {
+		updateMap["is_default"], _ = v.(bool)
 	}
-	if updates.SSHAuthType != "" {
-		updateMap["ssh_auth_type"] = updates.SSHAuthType
+	if v, ok := fields["is_active"]; ok {
+		updateMap["is_active"], _ = v.(bool)
 	}
-	if updates.SSHPort != 0 {
-		updateMap["ssh_port"] = updates.SSHPort
+	if v, ok := fields["skip_tls_verify"]; ok {
+		updateMap["skip_tls_verify"], _ = v.(bool)
+	}
+
+	// 数字字段（JSON 数字解析为 float64）
+	if v, ok := fields["docker_port"]; ok {
+		if f, _ := v.(float64); f > 0 {
+			updateMap["docker_port"] = int(f)
+		}
+	}
+	if v, ok := fields["ssh_port"]; ok {
+		if f, _ := v.(float64); f > 0 {
+			updateMap["ssh_port"] = int(f)
+		}
+	}
+
+	// SSH 配置
+	if v, ok := fields["ssh_user"]; ok {
+		if s, _ := v.(string); s != "" {
+			updateMap["ssh_user"] = s
+		}
+	}
+	if v, ok := fields["ssh_auth_type"]; ok {
+		if s, _ := v.(string); s != "" {
+			updateMap["ssh_auth_type"] = s
+		}
 	}
 
 	// 敏感字段 - 只在提供了新值时才更新（需要加密）
-	if updates.SSHPassword != "" {
-		encrypted, err := crypto.Encrypt(updates.SSHPassword)
-		if err != nil {
-			return err
+	if v, ok := fields["ssh_password"]; ok {
+		if s, _ := v.(string); s != "" {
+			encrypted, err := crypto.Encrypt(s)
+			if err != nil {
+				return err
+			}
+			updateMap["ssh_password"] = encrypted
 		}
-		updateMap["ssh_password"] = encrypted
 	}
-	if updates.SSHPrivateKey != "" {
-		encrypted, err := crypto.Encrypt(updates.SSHPrivateKey)
-		if err != nil {
-			return err
+	if v, ok := fields["ssh_private_key"]; ok {
+		if s, _ := v.(string); s != "" {
+			encrypted, err := crypto.Encrypt(s)
+			if err != nil {
+				return err
+			}
+			updateMap["ssh_private_key"] = encrypted
 		}
-		updateMap["ssh_private_key"] = encrypted
 	}
 
 	// TLS 配置
-	if updates.TLSCertID != "" {
-		updateMap["tls_cert_id"] = updates.TLSCertID
+	if v, ok := fields["tls_cert_id"]; ok {
+		if s, _ := v.(string); s != "" {
+			updateMap["tls_cert_id"] = s
+		}
+	}
+
+	if len(updateMap) == 0 {
+		return nil
 	}
 
 	return database.GetDB().Model(&model.Host{}).Where("id = ?", id).Updates(updateMap).Error
+}
+
+// SetHostActive 更新主机连接状态
+func SetHostActive(id string, active bool) error {
+	return database.GetDB().Model(&model.Host{}).Where("id = ?", id).Update("is_active", active).Error
 }
 
 // DeleteHost 删除主机

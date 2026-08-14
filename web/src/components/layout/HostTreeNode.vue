@@ -18,6 +18,10 @@ const props = defineProps<{
 defineEmits<{
   (e: 'select', selection: { hostId: string; type: string; id: string; name: string }): void
   (e: 'create-compose', hostId: string): void
+  (e: 'pull-image', hostId: string): void
+  (e: 'build-image', hostId: string): void
+  (e: 'manage-registry', hostId: string): void
+  (e: 'batch-containers', hostId: string): void
 }>()
 
 const resourceStore = useResourceStore()
@@ -115,6 +119,8 @@ async function handleTestConnection() {
     } else {
       showToast(res.data.data.message || '连接失败', 'error')
     }
+    // 后端会根据测试结果更新 is_active，刷新列表以同步红/绿点
+    hostStore.loadHosts()
   } catch {
     showToast('连接测试失败', 'error')
   }
@@ -198,6 +204,7 @@ async function handleDelete() {
         :expanded="isGroupExpanded('container')"
         @toggle="toggleGroup('container')"
         @select="$emit('select', $event)"
+        @batch-containers="$emit('batch-containers', $event)"
       />
 
       <!-- 镜像 -->
@@ -208,6 +215,9 @@ async function handleDelete() {
         :expanded="isGroupExpanded('image')"
         @toggle="toggleGroup('image')"
         @select="$emit('select', $event)"
+        @pull-image="$emit('pull-image', $event)"
+        @build-image="$emit('build-image', $event)"
+        @manage-registry="$emit('manage-registry', $event)"
       />
 
       <!-- 卷 -->

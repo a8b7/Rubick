@@ -3,13 +3,14 @@ FROM node:22-alpine AS frontend-builder
 
 WORKDIR /app/web
 
-# 利用缓存：先复制依赖文件
-COPY web/package.json web/pnpm-lock.yaml* web/package-lock.json* ./
+# 利用缓存：先复制依赖清单 + pnpm 配置（allowBuilds/supply-chain 策略）
+COPY web/package.json web/pnpm-lock.yaml* web/package-lock.json* web/pnpm-workspace.yaml web/.npmrc ./
 
-# 安装依赖（优先 pnpm，其次 npm）
+# 安装依赖（优先 pnpm frozen-lockfile，其次 npm ci）
+# pnpm 版本由 web/package.json 的 packageManager 字段固定（corepack 自动匹配）；
+# 供应链策略(minimum-release-age)与构建白名单(allowBuilds)分别来自 web/.npmrc 与 web/pnpm-workspace.yaml
 RUN if [ -f pnpm-lock.yaml ]; then \
       corepack enable \
-      && printf 'allowBuilds:\n  esbuild: true\n' > pnpm-workspace.yaml \
       && pnpm install --frozen-lockfile; \
     elif [ -f package-lock.json ]; then \
       npm ci; \
@@ -19,7 +20,7 @@ RUN if [ -f pnpm-lock.yaml ]; then \
 
 # 复制前端源码并构建
 COPY web/ ./
-RUN npm run build
+RUN pnpm run build
 
 # ============ 阶段2: 构建后端 ============
 FROM golang:1.24-alpine AS backend-builder
@@ -49,7 +50,7 @@ RUN CGO_ENABLED=1 CGO_CFLAGS="-D_LARGEFILE64_SOURCE" go build \
 # ============ 阶段3: 运行镜像 ============
 FROM alpine:3.21
 
-# 安装运行时依赖：docker-cli（用于 compose 命令执行）、ca-certificates、tzdata
+# 运行时依赖：docker-cli（compose 命令执行）、ca-certificates、tzdata
 RUN apk add --no-cache \
     ca-certificates \
     docker-cli \
@@ -67,9 +68,15 @@ COPY configs/config.yaml ./configs/config.yaml
 # 创建数据目录
 RUN mkdir -p /app/data
 
-# 环境变量
-ENV TZ=Asia/Shanghai
+# 环境变量（端口等运行参数可在 compose 中通过 RUBICK_SERVER_* 覆盖）
+ENV TZ=Asia/Shanghai \
+    RUBICK_SERVER_HOST=0.0.0.0 \
+    RUBICK_SERVER_PORT=8081 \
+    RUBICK_SERVER_MODE=release
 
-EXPOSE 8080
+EXPOSE 8081
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget --spider -q http://localhost:8081/api/v1/health || exit 1
 
 ENTRYPOINT ["./rubick"]

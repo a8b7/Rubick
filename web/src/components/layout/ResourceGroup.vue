@@ -15,6 +15,43 @@
       <Icon :icon="getIcon()" class="size-4" :class="getIconColor()" />
       <span class="text-sm text-foreground/80">{{ getLabel() }}</span>
       <span class="ml-auto text-xs text-muted-foreground/70">{{ items.length }}</span>
+      <!-- 镜像分组：模块级操作 -->
+      <template v-if="type === 'image'">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          title="拉取镜像"
+          @click.stop="$emit('pull-image', hostId)"
+        >
+          <Icon icon="mdi:download" class="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          title="构建镜像"
+          @click.stop="$emit('build-image', hostId)"
+        >
+          <Icon icon="mdi:hammer-wrench" class="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          title="Registry 凭据管理"
+          @click.stop="$emit('manage-registry', hostId)"
+        >
+          <Icon icon="mdi:registry" class="size-4" />
+        </Button>
+      </template>
+      <!-- 容器分组：批量操作 -->
+      <Button
+        v-if="type === 'container'"
+        variant="ghost"
+        size="icon-xs"
+        title="批量操作容器"
+        @click.stop="$emit('batch-containers', hostId)"
+      >
+        <Icon icon="mdi:checkbox-multiple-marked-outline" class="size-4" />
+      </Button>
       <!-- Compose 类型的添加按钮 -->
       <Button
         v-if="type === 'compose'"
@@ -158,6 +195,10 @@ const emit = defineEmits<{
   (e: 'toggle'): void
   (e: 'select', selection: { hostId: string; type: string; id: string; name: string }): void
   (e: 'create', hostId: string): void
+  (e: 'pull-image', hostId: string): void
+  (e: 'build-image', hostId: string): void
+  (e: 'manage-registry', hostId: string): void
+  (e: 'batch-containers', hostId: string): void
 }>()
 
 // Compose 分组展开状态

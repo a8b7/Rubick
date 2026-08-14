@@ -38,6 +38,51 @@
           重启
         </Button>
         <Button
+          v-if="container.state === 'running'"
+          size="sm"
+          variant="outline"
+          :disabled="operating"
+          @click="handlePause"
+        >
+          <Icon icon="mdi:pause" class="size-5" />
+          暂停
+        </Button>
+        <Button
+          v-else-if="container.state === 'paused'"
+          size="sm"
+          variant="outline"
+          :disabled="operating"
+          @click="handleUnpause"
+        >
+          <Icon icon="mdi:play" class="size-5" />
+          恢复
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          :disabled="operating"
+          @click="openRename"
+        >
+          <Icon icon="mdi:pencil-outline" class="size-5" />
+          重命名
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          @click="showEditDialog = true"
+        >
+          <Icon icon="mdi:tune-variant" class="size-5" />
+          编辑配置
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          @click="showFilesDialog = true"
+        >
+          <Icon icon="mdi:folder-open-outline" class="size-5" />
+          文件
+        </Button>
+        <Button
           size="sm"
           variant="destructive"
           :disabled="operating"
@@ -133,8 +178,9 @@
               v-for="(value, key) in container.labels"
               :key="key"
               variant="outline"
+              class="max-w-[300px]"
             >
-              {{ key }}={{ value }}
+              <span class="truncate">{{ key }}={{ value }}</span>
             </Badge>
           </div>
         </CardContent>
@@ -145,6 +191,39 @@
       <Icon icon="mdi:cube-off-outline" class="mb-2 size-9" />
       <p>无法加载容器信息</p>
     </div>
+
+    <!-- 编辑配置 -->
+    <ContainerEditDialog
+      :open="showEditDialog"
+      :container-id="props.containerId"
+      @update:open="(o) => showEditDialog = o"
+      @updated="loadContainer"
+    />
+
+    <!-- 容器文件 -->
+    <ContainerFilesDialog
+      :open="showFilesDialog"
+      :container-id="props.containerId"
+      :container-name="container?.name || ''"
+      @update:open="(o) => showFilesDialog = o"
+    />
+
+    <!-- 重命名 -->
+    <Dialog :open="showRenameDialog" @update:open="(o) => showRenameDialog = o">
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>重命名容器</DialogTitle>
+        </DialogHeader>
+        <div class="flex flex-col gap-1.5">
+          <Label>新名称</Label>
+          <Input v-model="renameName" @keyup.enter="handleRename" />
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" @click="showRenameDialog = false">取消</Button>
+          <Button :disabled="!renameName.trim()" @click="handleRename">确定</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <Confirm ref="confirmRef" />
   </div>
@@ -157,11 +236,16 @@ import { containerApi, type Container } from '@/api'
 import { showToast } from '@/utils/toast'
 import { useResourceStore } from '@/stores'
 import Confirm from '@/components/Confirm.vue'
+import ContainerEditDialog from '@/components/ContainerEditDialog.vue'
+import ContainerFilesDialog from '@/components/ContainerFilesDialog.vue'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardTitle } from '@/components/ui/card'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 
 const props = defineProps<{
   hostId: string
@@ -178,6 +262,11 @@ const container = ref<Container | null>(null)
 const loading = ref(false)
 const operating = ref(false)
 const confirmRef = ref<InstanceType<typeof Confirm> | null>(null)
+
+const showEditDialog = ref(false)
+const showFilesDialog = ref(false)
+const showRenameDialog = ref(false)
+const renameName = ref('')
 
 async function loadContainer() {
   loading.value = true
@@ -220,6 +309,49 @@ async function handleRestart() {
   try {
     await containerApi.restart(props.hostId, props.containerId)
     showToast('容器已重启', 'success')
+    await loadContainer()
+    resourceStore.refreshHostResources(props.hostId)
+  } finally {
+    operating.value = false
+  }
+}
+
+async function handlePause() {
+  operating.value = true
+  try {
+    await containerApi.pause(props.hostId, props.containerId)
+    showToast('容器已暂停', 'success')
+    await loadContainer()
+    resourceStore.refreshHostResources(props.hostId)
+  } finally {
+    operating.value = false
+  }
+}
+
+async function handleUnpause() {
+  operating.value = true
+  try {
+    await containerApi.unpause(props.hostId, props.containerId)
+    showToast('容器已恢复', 'success')
+    await loadContainer()
+    resourceStore.refreshHostResources(props.hostId)
+  } finally {
+    operating.value = false
+  }
+}
+
+function openRename() {
+  renameName.value = container.value?.name || ''
+  showRenameDialog.value = true
+}
+
+async function handleRename() {
+  if (!renameName.value.trim()) return
+  operating.value = true
+  try {
+    await containerApi.rename(props.hostId, props.containerId, renameName.value.trim())
+    showToast('容器重命名成功', 'success')
+    showRenameDialog.value = false
     await loadContainer()
     resourceStore.refreshHostResources(props.hostId)
   } finally {

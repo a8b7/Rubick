@@ -57,6 +57,7 @@ func autoMigrate() error {
 		&model.Certificate{},
 		&model.ComposeProject{},
 		&model.AuditLog{},
+		&model.Registry{},
 	)
 }
 

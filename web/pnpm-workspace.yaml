@@ -1,2 +1,5 @@
-ignoredBuiltDependencies:
-  - esbuild
+packages:
+  - .
+allowBuilds:
+  esbuild: true
+  vue-demi: true

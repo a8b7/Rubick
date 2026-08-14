@@ -12,6 +12,11 @@ export interface Container {
   labels: Record<string, string>
   mounts: MountInfo[]
   networks: NetworkInfo[]
+  env?: string[]
+  restart_policy?: { name: string; maximum_retry_count: number }
+  memory?: number
+  nano_cpus?: number
+  port_bindings?: Record<string, string>
 }
 
 // 挂载信息
@@ -59,6 +64,50 @@ export interface VolumeBinding {
   mode: string
 }
 
+// 容器内文件
+export interface ContainerFile {
+  name: string
+  path: string
+  is_dir: boolean
+  is_symlink?: boolean
+  size: number
+  mode: string
+  mod_time: number
+  link_target?: string
+}
+
+// 更新容器配置（无需重建）
+export interface UpdateContainerRequest {
+  memory?: number
+  memory_swap?: number
+  cpu_shares?: number
+  cpu_period?: number
+  cpu_quota?: number
+  cpuset_cpus?: string
+  cpuset_mems?: string
+  nano_cpus?: number
+  blkio_weight?: number
+  restart_policy?: string
+  restart_max_count?: number
+}
+
+// 重建容器请求
+export interface RecreateContainerRequest {
+  env?: string[]
+  ports?: Record<string, string>
+  restart?: string
+  memory?: number
+  nano_cpus?: number
+  start_after?: boolean
+}
+
+// 批量操作结果
+export interface BatchResult {
+  id: string
+  success: boolean
+  error?: string
+}
+
 // 容器 API
 export const containerApi = {
   // 获取容器列表
@@ -95,6 +144,45 @@ export const containerApi = {
       params: { host_id: hostId },
     }),
 
+  // 暂停容器
+  pause: (hostId: string, id: string) =>
+    request.post<ApiResponse<void>>(`/containers/${id}/pause`, null, {
+      params: { host_id: hostId },
+    }),
+
+  // 恢复容器
+  unpause: (hostId: string, id: string) =>
+    request.post<ApiResponse<void>>(`/containers/${id}/unpause`, null, {
+      params: { host_id: hostId },
+    }),
+
+  // 重命名容器
+  rename: (hostId: string, id: string, name: string) =>
+    request.post<ApiResponse<void>>(`/containers/${id}/rename`, { name }, {
+      params: { host_id: hostId },
+    }),
+
+  // 更新容器配置（重启策略、资源限制）
+  update: (hostId: string, id: string, data: UpdateContainerRequest) =>
+    request.post<ApiResponse<void>>(`/containers/${id}/update`, data, {
+      params: { host_id: hostId },
+    }),
+
+  // 重建容器（修改环境变量、端口映射等）
+  recreate: (hostId: string, id: string, data: RecreateContainerRequest) =>
+    request.post<ApiResponse<{ id: string }>>(`/containers/${id}/recreate`, data, {
+      params: { host_id: hostId },
+    }),
+
+  // 批量操作
+  batch: (hostId: string, action: string, ids: string[], force = false) =>
+    request.post<ApiResponse<BatchResult[]>>('/containers/batch', {
+      host_id: hostId,
+      action,
+      ids,
+      force,
+    }),
+
   // 删除容器
   remove: (hostId: string, id: string, force = false, removeVolumes = false, removeImage = false) =>
     request.delete<ApiResponse<void>>(`/containers/${id}`, {
@@ -118,6 +206,39 @@ export const containerApi = {
     request.post<ApiResponse<{ id: string }>>(`/containers/${id}/exec`, data, {
       params: { host_id: hostId },
     }),
+
+  // 列出容器内目录
+  listFiles: (hostId: string, id: string, path: string = '/') =>
+    request.get<ApiResponse<{ path: string; files: ContainerFile[] }>>(`/containers/${id}/files`, {
+      params: { host_id: hostId, path },
+    }),
+
+  // 下载容器内文件/目录（返回 blob）
+  downloadFile: async (hostId: string, id: string, path: string) => {
+    const res = await request.get<Blob>(`/containers/${id}/files/download`, {
+      params: { host_id: hostId, path },
+      responseType: 'blob',
+    })
+    return res.data
+  },
+
+  // 上传文件到容器目录
+  uploadFiles: (hostId: string, id: string, targetPath: string, files: FileList) => {
+    const formData = new FormData()
+    formData.append('host_id', hostId)
+    formData.append('target_path', targetPath)
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i]
+      if (file) {
+        formData.append('files', file)
+      }
+    }
+    return request.post<ApiResponse<{ path: string; uploaded: string[]; count: number }>>(
+      `/containers/${id}/files/upload`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    )
+  },
 }
 
 // Exec 创建请求

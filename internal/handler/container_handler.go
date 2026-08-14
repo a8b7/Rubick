@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"fmt"
 	"io"
 
 	"rubick/internal/docker"
@@ -283,8 +284,8 @@ func GetContainerLogs(c *gin.Context) {
 	}
 	defer reader.Close()
 
-	// 读取日志
-	logs, err := io.ReadAll(reader)
+	// 读取日志（剥离 Docker 流的 8 字节帧头）
+	logs, err := io.ReadAll(docker.DemuxLogs(reader))
 	if err != nil {
 		ServerError(c, "读取日志失败: "+err.Error())
 		return
@@ -380,4 +381,367 @@ func getClient(ctx context.Context, host *model.Host) (*client.Client, error) {
 
 	// 通过 Connection 接口的 Connect 方法获取客户端
 	return conn.Connect(ctx)
+}
+
+// PauseContainer 暂停容器
+func PauseContainer(c *gin.Context) {
+	containerID := c.Param("id")
+	hostID := c.Query("host_id")
+
+	host, err := getHost(hostID)
+	if err != nil {
+		ServerError(c, "获取主机失败: "+err.Error())
+		return
+	}
+
+	cli, err := getClient(c.Request.Context(), host)
+	if err != nil {
+		ServerError(c, "获取 Docker 客户端失败: "+err.Error())
+		return
+	}
+
+	svc := docker.NewContainerService(cli)
+	if err := svc.Pause(c.Request.Context(), containerID); err != nil {
+		ServerError(c, err.Error())
+		return
+	}
+
+	SuccessWithMessage(c, "容器已暂停", nil)
+}
+
+// UnpauseContainer 恢复容器
+func UnpauseContainer(c *gin.Context) {
+	containerID := c.Param("id")
+	hostID := c.Query("host_id")
+
+	host, err := getHost(hostID)
+	if err != nil {
+		ServerError(c, "获取主机失败: "+err.Error())
+		return
+	}
+
+	cli, err := getClient(c.Request.Context(), host)
+	if err != nil {
+		ServerError(c, "获取 Docker 客户端失败: "+err.Error())
+		return
+	}
+
+	svc := docker.NewContainerService(cli)
+	if err := svc.Unpause(c.Request.Context(), containerID); err != nil {
+		ServerError(c, err.Error())
+		return
+	}
+
+	SuccessWithMessage(c, "容器已恢复", nil)
+}
+
+// RenameContainer 重命名容器
+func RenameContainer(c *gin.Context) {
+	containerID := c.Param("id")
+	hostID := c.Query("host_id")
+
+	var req struct {
+		Name string `json:"name" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		BadRequest(c, "无效的请求参数: "+err.Error())
+		return
+	}
+
+	host, err := getHost(hostID)
+	if err != nil {
+		ServerError(c, "获取主机失败: "+err.Error())
+		return
+	}
+
+	cli, err := getClient(c.Request.Context(), host)
+	if err != nil {
+		ServerError(c, "获取 Docker 客户端失败: "+err.Error())
+		return
+	}
+
+	svc := docker.NewContainerService(cli)
+	if err := svc.Rename(c.Request.Context(), containerID, req.Name); err != nil {
+		ServerError(c, err.Error())
+		return
+	}
+
+	SuccessWithMessage(c, "容器重命名成功", nil)
+}
+
+// UpdateContainer 更新容器配置（重启策略、资源限制，无需重建）
+func UpdateContainer(c *gin.Context) {
+	containerID := c.Param("id")
+	hostID := c.Query("host_id")
+
+	var req docker.UpdateOptions
+	if err := c.ShouldBindJSON(&req); err != nil {
+		BadRequest(c, "无效的请求参数: "+err.Error())
+		return
+	}
+
+	host, err := getHost(hostID)
+	if err != nil {
+		ServerError(c, "获取主机失败: "+err.Error())
+		return
+	}
+
+	cli, err := getClient(c.Request.Context(), host)
+	if err != nil {
+		ServerError(c, "获取 Docker 客户端失败: "+err.Error())
+		return
+	}
+
+	svc := docker.NewContainerService(cli)
+	if _, err := svc.Update(c.Request.Context(), containerID, req); err != nil {
+		ServerError(c, err.Error())
+		return
+	}
+
+	SuccessWithMessage(c, "容器配置已更新", nil)
+}
+
+// RecreateContainer 重建容器（修改环境变量、端口映射等不可热更新配置）
+func RecreateContainer(c *gin.Context) {
+	containerID := c.Param("id")
+	hostID := c.Query("host_id")
+
+	var req docker.RecreateOptions
+	if err := c.ShouldBindJSON(&req); err != nil {
+		BadRequest(c, "无效的请求参数: "+err.Error())
+		return
+	}
+
+	host, err := getHost(hostID)
+	if err != nil {
+		ServerError(c, "获取主机失败: "+err.Error())
+		return
+	}
+
+	cli, err := getClient(c.Request.Context(), host)
+	if err != nil {
+		ServerError(c, "获取 Docker 客户端失败: "+err.Error())
+		return
+	}
+
+	svc := docker.NewContainerService(cli)
+	newID, err := svc.Recreate(c.Request.Context(), containerID, req)
+	if err != nil {
+		ServerError(c, err.Error())
+		return
+	}
+
+	SuccessWithMessage(c, "容器已重建", gin.H{
+		"id": newID,
+	})
+}
+
+// BatchContainerOps 批量操作容器
+func BatchContainerOps(c *gin.Context) {
+	hostID := c.Query("host_id")
+
+	var req struct {
+		Action string   `json:"action" binding:"required"` // start, stop, restart, remove, pause, unpause
+		IDs    []string `json:"ids" binding:"required"`
+		Force  bool     `json:"force"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		BadRequest(c, "无效的请求参数: "+err.Error())
+		return
+	}
+
+	switch req.Action {
+	case "start", "stop", "restart", "remove", "pause", "unpause":
+	default:
+		BadRequest(c, "不支持的操作: "+req.Action)
+		return
+	}
+
+	host, err := getHost(hostID)
+	if err != nil {
+		ServerError(c, "获取主机失败: "+err.Error())
+		return
+	}
+
+	cli, err := getClient(c.Request.Context(), host)
+	if err != nil {
+		ServerError(c, "获取 Docker 客户端失败: "+err.Error())
+		return
+	}
+
+	svc := docker.NewContainerService(cli)
+
+	results := make([]gin.H, 0, len(req.IDs))
+	for _, id := range req.IDs {
+		var opErr error
+		switch req.Action {
+		case "start":
+			opErr = svc.Start(c.Request.Context(), id)
+		case "stop":
+			t := 10
+			opErr = svc.Stop(c.Request.Context(), id, &t)
+		case "restart":
+			t := 10
+			opErr = svc.Restart(c.Request.Context(), id, &t)
+		case "remove":
+			opErr = svc.Remove(c.Request.Context(), id, req.Force, false)
+		case "pause":
+			opErr = svc.Pause(c.Request.Context(), id)
+		case "unpause":
+			opErr = svc.Unpause(c.Request.Context(), id)
+		}
+
+		result := gin.H{"id": id, "success": opErr == nil}
+		if opErr != nil {
+			result["error"] = opErr.Error()
+		}
+		results = append(results, result)
+	}
+
+	SuccessWithMessage(c, "批量操作完成", results)
+}
+
+// ListContainerFiles 列出容器内目录
+func ListContainerFiles(c *gin.Context) {
+	containerID := c.Param("id")
+	hostID := c.Query("host_id")
+	path := c.Query("path")
+
+	host, err := getHost(hostID)
+	if err != nil {
+		ServerError(c, "获取主机失败: "+err.Error())
+		return
+	}
+
+	cli, err := getClient(c.Request.Context(), host)
+	if err != nil {
+		ServerError(c, "获取 Docker 客户端失败: "+err.Error())
+		return
+	}
+
+	svc := docker.NewContainerService(cli)
+	files, err := svc.ListFiles(c.Request.Context(), containerID, path)
+	if err != nil {
+		ServerError(c, err.Error())
+		return
+	}
+
+	Success(c, gin.H{
+		"path":  path,
+		"files": files,
+	})
+}
+
+// DownloadContainerFile 下载容器内文件/目录
+func DownloadContainerFile(c *gin.Context) {
+	containerID := c.Param("id")
+	hostID := c.Query("host_id")
+	path := c.Query("path")
+
+	host, err := getHost(hostID)
+	if err != nil {
+		ServerError(c, "获取主机失败: "+err.Error())
+		return
+	}
+
+	cli, err := getClient(c.Request.Context(), host)
+	if err != nil {
+		ServerError(c, "获取 Docker 客户端失败: "+err.Error())
+		return
+	}
+
+	svc := docker.NewContainerService(cli)
+	dl, err := svc.Download(c.Request.Context(), containerID, path)
+	if err != nil {
+		ServerError(c, err.Error())
+		return
+	}
+
+	contentType := "application/octet-stream"
+	if dl.IsDir {
+		contentType = "application/x-tar"
+	}
+
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", dl.Filename))
+	c.Header("Content-Type", contentType)
+	c.Data(200, contentType, dl.Content)
+}
+
+// UploadContainerFiles 上传文件到容器目录（docker cp 进）
+func UploadContainerFiles(c *gin.Context) {
+	containerID := c.Param("id")
+	hostID := c.PostForm("host_id")
+	targetPath := c.PostForm("target_path")
+
+	if targetPath == "" {
+		BadRequest(c, "target_path 参数不能为空")
+		return
+	}
+
+	host, err := getHost(hostID)
+	if err != nil {
+		ServerError(c, "获取主机失败: "+err.Error())
+		return
+	}
+
+	cli, err := getClient(c.Request.Context(), host)
+	if err != nil {
+		ServerError(c, "获取 Docker 客户端失败: "+err.Error())
+		return
+	}
+
+	form, err := c.MultipartForm()
+	if err != nil {
+		BadRequest(c, "解析表单失败: "+err.Error())
+		return
+	}
+
+	files := form.File["files"]
+	if len(files) == 0 {
+		BadRequest(c, "没有上传文件")
+		return
+	}
+
+	// 将上传文件构建为 tar
+	items := make([]docker.UploadFileItem, 0, len(files))
+	for _, f := range files {
+		src, err := f.Open()
+		if err != nil {
+			ServerError(c, "打开上传文件失败: "+err.Error())
+			return
+		}
+		content, err := io.ReadAll(src)
+		src.Close()
+		if err != nil {
+			ServerError(c, "读取上传文件失败: "+err.Error())
+			return
+		}
+		items = append(items, docker.UploadFileItem{
+			Name:    f.Filename,
+			Content: content,
+		})
+	}
+
+	tarReader, err := docker.BuildUploadTar(items)
+	if err != nil {
+		ServerError(c, "构建上传包失败: "+err.Error())
+		return
+	}
+
+	svc := docker.NewContainerService(cli)
+	if err := svc.CopyTo(c.Request.Context(), containerID, targetPath, tarReader); err != nil {
+		ServerError(c, err.Error())
+		return
+	}
+
+	uploaded := make([]string, 0, len(items))
+	for _, item := range items {
+		uploaded = append(uploaded, item.Name)
+	}
+
+	SuccessWithMessage(c, "文件上传成功", gin.H{
+		"path":     targetPath,
+		"uploaded": uploaded,
+		"count":    len(uploaded),
+	})
 }

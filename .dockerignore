@@ -50,3 +50,19 @@ docker-compose*.yml
 # 其他
 scripts/
 rubick
+ab.sh
+server*.log
+
+# 本地缓存与 E2E 测试产物
+.gocache/
+.ab-home/
+.ab-chrome-profile/
+.chrome-test/
+.chrome-e2e/
+.npm-cache/
+.pnpm-store/
+e2e-*.png
+e2e-*.js
+e2e-*.sh
+node_modules/
+internal/static/dist/

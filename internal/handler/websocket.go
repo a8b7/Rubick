@@ -51,14 +51,7 @@ func ContainerLogsWS(c *gin.Context) {
 		return
 	}
 
-	executor, err := getExecutor(host)
-	if err != nil {
-		sendWSError(conn, "创建执行器失败")
-		return
-	}
-	defer executor.Close()
-
-	// 使用 Docker SDK 获取日志
+	// 使用 Docker SDK 获取日志（支持 local/tcp/ssh 所有主机类型）
 	manager := docker.GetManager()
 	dockerConn, err := manager.GetClient(c.Request.Context(), host)
 	if err != nil {
@@ -109,8 +102,9 @@ func ContainerLogsWS(c *gin.Context) {
 		}
 	}()
 
-	// 读取日志并发送到 WebSocket
-	scanner := bufio.NewScanner(logsReader)
+	// 读取日志并发送到 WebSocket（DemuxLogs 剥离 Docker 流的 8 字节帧头）
+	scanner := bufio.NewScanner(docker.DemuxLogs(logsReader))
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for scanner.Scan() {
 		line := scanner.Text()
 		if err := conn.WriteJSON(WebSocketMessage{

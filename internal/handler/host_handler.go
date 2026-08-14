@@ -67,18 +67,19 @@ func GetHost(c *gin.Context) {
 func UpdateHost(c *gin.Context) {
 	id := c.Param("id")
 
-	var updates model.Host
-	if err := c.ShouldBindJSON(&updates); err != nil {
+	// 绑定为映射以区分「未提交」和「零值」，只更新实际出现的字段
+	var fields map[string]interface{}
+	if err := c.ShouldBindJSON(&fields); err != nil {
 		BadRequest(c, "无效的请求参数: "+err.Error())
 		return
 	}
 
 	// 如果设为默认，取消其他默认主机
-	if updates.IsDefault {
+	if v, ok := fields["is_default"].(bool); ok && v {
 		repository.ClearDefaultHost()
 	}
 
-	if err := repository.UpdateHost(id, &updates); err != nil {
+	if err := repository.UpdateHost(id, fields); err != nil {
 		ServerError(c, "更新主机失败: "+err.Error())
 		return
 	}
@@ -130,9 +131,10 @@ func TestHostConnection(c *gin.Context) {
 		return
 	}
 
-	// 测试连接
+	// 测试连接并持久化连接状态（左侧树的红/绿点依据 is_active）
 	err = docker.GetManager().TestConnection(c.Request.Context(), host)
 	if err != nil {
+		repository.SetHostActive(id, false)
 		Success(c, gin.H{
 			"success": false,
 			"message": "连接失败: " + err.Error(),
@@ -140,6 +142,8 @@ func TestHostConnection(c *gin.Context) {
 		})
 		return
 	}
+
+	repository.SetHostActive(id, true)
 
 	Success(c, gin.H{
 		"success": true,

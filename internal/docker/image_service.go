@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"time"
 
+	"github.com/docker/docker/api/types/build"
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/api/types/registry"
@@ -97,13 +99,35 @@ func (s *ImageService) List(ctx context.Context, all bool) ([]ImageInfo, error) 
 	return result, nil
 }
 
-// Get 获取镜像详情
+// Get 获取镜像详情（inspect）
 func (s *ImageService) Get(ctx context.Context, imageID string) (image.InspectResponse, error) {
 	inspect, _, err := s.client.ImageInspectWithRaw(ctx, imageID)
 	if err != nil {
 		return image.InspectResponse{}, fmt.Errorf("获取镜像详情失败: %w", err)
 	}
 	return inspect, nil
+}
+
+// GetInfo 获取镜像详情（映射为列表同构的 ImageInfo）
+func (s *ImageService) GetInfo(ctx context.Context, imageID string) (*ImageInfo, error) {
+	inspect, _, err := s.client.ImageInspectWithRaw(ctx, imageID)
+	if err != nil {
+		return nil, fmt.Errorf("获取镜像详情失败: %w", err)
+	}
+
+	created := int64(0)
+	if t, err := time.Parse(time.RFC3339Nano, inspect.Created); err == nil {
+		created = t.Unix()
+	}
+
+	return &ImageInfo{
+		ID:          inspect.ID,
+		RepoTags:    inspect.RepoTags,
+		RepoDigests: inspect.RepoDigests,
+		Created:     created,
+		Size:        inspect.Size,
+		Labels:      inspect.Config.Labels,
+	}, nil
 }
 
 // Pull 拉取镜像
@@ -201,4 +225,129 @@ func (s *ImageService) Prune(ctx context.Context, all bool) (image.PruneReport, 
 	}
 
 	return report, nil
+}
+
+// BuildOptions 构建镜像选项
+type BuildOptions struct {
+	Tags        []string                     `json:"tags"`
+	Dockerfile  string                       `json:"dockerfile"`
+	BuildArgs   map[string]string            `json:"build_args"`
+	NoCache     bool                         `json:"no_cache"`
+	Pull        bool                         `json:"pull"`
+	Remove      bool                         `json:"remove"`
+	Target      string                       `json:"target"`
+	Platform    string                       `json:"platform"`
+	Labels      map[string]string            `json:"labels"`
+	AuthConfigs map[string]registry.AuthConfig `json:"-"`
+}
+
+// Build 构建镜像（context 为 Docker 构建上下文的 tar 流）
+func (s *ImageService) Build(ctx context.Context, contextReader io.Reader, opts BuildOptions) (io.ReadCloser, error) {
+	// BuildArgs 需要 *string 以区分空值与未设置
+	buildArgs := make(map[string]*string, len(opts.BuildArgs))
+	for k, v := range opts.BuildArgs {
+		val := v
+		buildArgs[k] = &val
+	}
+
+	buildOpts := build.ImageBuildOptions{
+		Tags:        opts.Tags,
+		Dockerfile:  opts.Dockerfile,
+		BuildArgs:   buildArgs,
+		NoCache:     opts.NoCache,
+		PullParent:  opts.Pull,
+		Remove:      opts.Remove,
+		Target:      opts.Target,
+		Platform:    opts.Platform,
+		Labels:      opts.Labels,
+		AuthConfigs: opts.AuthConfigs,
+	}
+
+	resp, err := s.client.ImageBuild(ctx, contextReader, buildOpts)
+	if err != nil {
+		return nil, fmt.Errorf("构建镜像失败: %w", err)
+	}
+
+	return resp.Body, nil
+}
+
+// PushOptions 推送镜像选项
+type PushOptions struct {
+	RegistryAuth string `json:"-"`
+	All          bool   `json:"all"`
+	Platform     string `json:"platform"`
+}
+
+// Push 推送镜像到 Registry
+func (s *ImageService) Push(ctx context.Context, imageRef string, opts PushOptions) (io.ReadCloser, error) {
+	pushOpts := image.PushOptions{
+		All:          opts.All,
+		RegistryAuth: opts.RegistryAuth,
+	}
+
+	reader, err := s.client.ImagePush(ctx, imageRef, pushOpts)
+	if err != nil {
+		return nil, fmt.Errorf("推送镜像失败: %w", err)
+	}
+
+	return reader, nil
+}
+
+// History 获取镜像历史（docker history）
+func (s *ImageService) History(ctx context.Context, imageID string) ([]image.HistoryResponseItem, error) {
+	history, err := s.client.ImageHistory(ctx, imageID)
+	if err != nil {
+		return nil, fmt.Errorf("获取镜像历史失败: %w", err)
+	}
+	return history, nil
+}
+
+// ImageLayer 镜像分层信息
+type ImageLayer struct {
+	ID        string `json:"id"`
+	Size      int64  `json:"size"` // -1 表示未知
+	CreatedBy string `json:"created_by"`
+	Created   int64  `json:"created"`
+	Comment   string `json:"comment"`
+}
+
+// Layers 获取镜像分层信息（RootFS layers 与历史大小配对）
+func (s *ImageService) Layers(ctx context.Context, imageID string) ([]ImageLayer, error) {
+	inspect, _, err := s.client.ImageInspectWithRaw(ctx, imageID)
+	if err != nil {
+		return nil, fmt.Errorf("获取镜像详情失败: %w", err)
+	}
+
+	history, err := s.client.ImageHistory(ctx, imageID)
+	if err != nil {
+		return nil, fmt.Errorf("获取镜像历史失败: %w", err)
+	}
+
+	// 收集有实际大小的历史条目（对应真实图层）
+	var sizedHistory []image.HistoryResponseItem
+	for _, h := range history {
+		if h.Size > 0 {
+			sizedHistory = append(sizedHistory, h)
+		}
+	}
+
+	// rootfs 从下到上，docker history 从上到下，故倒序配对
+	layers := make([]ImageLayer, 0, len(inspect.RootFS.Layers))
+	for i, layerID := range inspect.RootFS.Layers {
+		layer := ImageLayer{
+			ID:   layerID,
+			Size: -1,
+		}
+		historyIdx := len(sizedHistory) - 1 - i
+		if historyIdx >= 0 && historyIdx < len(sizedHistory) {
+			h := sizedHistory[historyIdx]
+			layer.Size = h.Size
+			layer.CreatedBy = h.CreatedBy
+			layer.Created = h.Created
+			layer.Comment = h.Comment
+		}
+		layers = append(layers, layer)
+	}
+
+	return layers, nil
 }

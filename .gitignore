@@ -59,3 +59,13 @@ id_rsa*
 
 # Vite build metadata (not needed at runtime)
 internal/static/dist/.vite/
+
+# 本地 E2E/调试产物（不入库，与 .dockerignore 保持一致）
+ab.sh
+.chrome-e2e/
+.chrome-test/
+.ab-home/
+.ab-chrome-profile/
+e2e-*.js
+e2e-*.sh
+e2e-*.png

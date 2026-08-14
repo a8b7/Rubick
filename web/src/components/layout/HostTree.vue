@@ -17,6 +17,10 @@
         :host="host"
         @select="$emit('select', $event)"
         @create-compose="$emit('create-compose', $event)"
+        @pull-image="$emit('pull-image', $event)"
+        @build-image="$emit('build-image', $event)"
+        @manage-registry="$emit('manage-registry', $event)"
+        @batch-containers="$emit('batch-containers', $event)"
       />
     </div>
   </div>
@@ -31,6 +35,10 @@ import HostTreeNode from './HostTreeNode.vue'
 defineEmits<{
   (e: 'select', selection: { hostId: string; type: string; id: string; name: string }): void
   (e: 'create-compose', hostId: string): void
+  (e: 'pull-image', hostId: string): void
+  (e: 'build-image', hostId: string): void
+  (e: 'manage-registry', hostId: string): void
+  (e: 'batch-containers', hostId: string): void
 }>()
 
 const hostStore = useHostStore()

@@ -38,6 +38,14 @@ export const useHostStore = defineStore('host', () => {
     localStorage.setItem('currentHostId', id)
   }
 
+  // 本地更新主机在线状态（资源加载成功/失败时由 resource store 调用）
+  function setHostActive(id: string, active: boolean) {
+    const target = hosts.value.find(h => h.id === id)
+    if (target && target.is_active !== active) {
+      target.is_active = active
+    }
+  }
+
   // 初始化时从 localStorage 恢复
   function init() {
     const savedId = localStorage.getItem('currentHostId')
@@ -55,6 +63,7 @@ export const useHostStore = defineStore('host', () => {
     loading,
     loadHosts,
     setCurrentHost,
+    setHostActive,
     init,
   }
 })

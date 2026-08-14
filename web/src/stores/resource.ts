@@ -5,6 +5,7 @@ import { imageApi, type Image } from '@/api/image'
 import { volumeApi, type Volume } from '@/api/volume'
 import { networkApi, type Network } from '@/api/network'
 import { composeApi, type ComposeProject } from '@/api/compose'
+import { useHostStore } from './host'
 
 // 资源类型
 export type ResourceType = 'host' | 'container' | 'image' | 'volume' | 'network' | 'compose'
@@ -109,6 +110,7 @@ export const useResourceStore = defineStore('resource', () => {
 
     if (cache.loading || cache.loaded) return
 
+    const hostStore = useHostStore()
     cache.loading = true
     try {
       // 并行加载所有资源
@@ -126,8 +128,11 @@ export const useResourceStore = defineStore('resource', () => {
       cache.networks = networksRes.data.data || []
       cache.composeProjects = composeRes.data.data || []
       cache.loaded = true
+      // 资源加载成功说明主机可达，同步左侧树的在线状态
+      hostStore.setHostActive(hostId, true)
     } catch (error) {
       console.error('Failed to load host resources:', error)
+      hostStore.setHostActive(hostId, false)
     } finally {
       cache.loading = false
     }

@@ -10,6 +10,7 @@ import (
 	"github.com/docker/docker/api/types"
 	containerTypes "github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
+	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/docker/go-connections/nat"
 )
 
@@ -38,6 +39,19 @@ type ContainerInfo struct {
 	HostConfig HostConfig        `json:"host_config"`
 	Mounts     []MountInfo       `json:"mounts"`
 	Networks   []NetworkInfo     `json:"networks"`
+
+	// 扩展字段（详情/编辑用）
+	Env           []string          `json:"env"`
+	RestartPolicy RestartPolicyInfo `json:"restart_policy"`
+	Memory        int64             `json:"memory"`
+	NanoCPUs      int64             `json:"nano_cpus"`
+	PortBindings  map[string]string `json:"port_bindings"` // "80/tcp": "8080"（每个容器端口取第一个绑定）
+}
+
+// RestartPolicyInfo 重启策略信息
+type RestartPolicyInfo struct {
+	Name              string `json:"name"`
+	MaximumRetryCount int    `json:"maximum_retry_count"`
 }
 
 // MountInfo 挂载信息
@@ -202,6 +216,23 @@ func (s *ContainerService) Get(ctx context.Context, containerID string) (*Contai
 		})
 	}
 
+	// 扩展字段
+	info.Env = c.Config.Env
+	info.RestartPolicy = RestartPolicyInfo{
+		Name:              string(c.HostConfig.RestartPolicy.Name),
+		MaximumRetryCount: c.HostConfig.RestartPolicy.MaximumRetryCount,
+	}
+	info.Memory = c.HostConfig.Memory
+	info.NanoCPUs = c.HostConfig.NanoCPUs
+	info.PortBindings = make(map[string]string)
+	for port, bindings := range c.HostConfig.PortBindings {
+		if len(bindings) > 0 {
+			info.PortBindings[string(port)] = bindings[0].HostPort
+		} else {
+			info.PortBindings[string(port)] = ""
+		}
+	}
+
 	return info, nil
 }
 
@@ -320,6 +351,18 @@ func (s *ContainerService) Logs(ctx context.Context, containerID string, opts co
 	return reader, nil
 }
 
+// DemuxLogs 将 Docker 多路复用日志流（每帧带 8 字节头）合并为纯文本流，
+// 否则日志内容中会夹杂不可见的帧头字节
+func DemuxLogs(reader io.ReadCloser) io.ReadCloser {
+	pr, pw := io.Pipe()
+	go func() {
+		_, err := stdcopy.StdCopy(pw, pw, reader)
+		reader.Close()
+		pw.CloseWithError(err)
+	}()
+	return pr
+}
+
 // Stats 获取容器资源统计
 func (s *ContainerService) Stats(ctx context.Context, containerID string) (*ContainerStats, error) {
 	resp, err := s.client.ContainerStats(ctx, containerID, false)
@@ -381,6 +424,191 @@ func (s *ContainerService) ExecResize(ctx context.Context, execID string, width,
 		return fmt.Errorf("调整终端大小失败: %w", err)
 	}
 	return nil
+}
+
+// Pause 暂停容器
+func (s *ContainerService) Pause(ctx context.Context, containerID string) error {
+	if err := s.client.ContainerPause(ctx, containerID); err != nil {
+		return fmt.Errorf("暂停容器失败: %w", err)
+	}
+	return nil
+}
+
+// Unpause 恢复容器
+func (s *ContainerService) Unpause(ctx context.Context, containerID string) error {
+	if err := s.client.ContainerUnpause(ctx, containerID); err != nil {
+		return fmt.Errorf("恢复容器失败: %w", err)
+	}
+	return nil
+}
+
+// Rename 重命名容器
+func (s *ContainerService) Rename(ctx context.Context, containerID, newName string) error {
+	if newName == "" {
+		return fmt.Errorf("新名称不能为空")
+	}
+	if err := s.client.ContainerRename(ctx, containerID, newName); err != nil {
+		return fmt.Errorf("重命名容器失败: %w", err)
+	}
+	return nil
+}
+
+// UpdateOptions 容器更新选项（无需重建，即时生效）
+type UpdateOptions struct {
+	Memory          int64  `json:"memory"`
+	MemorySwap      int64  `json:"memory_swap"`
+	CPUShares       int64  `json:"cpu_shares"`
+	CPUPeriod       int64  `json:"cpu_period"`
+	CPUQuota        int64  `json:"cpu_quota"`
+	CPUSetCPUs      string `json:"cpuset_cpus"`
+	CPUSetMems      string `json:"cpuset_mems"`
+	NanoCPUs        int64  `json:"nano_cpus"`
+	BlkioWeight     uint16 `json:"blkio_weight"`
+	RestartPolicy   string `json:"restart_policy"`
+	RestartMaxCount int    `json:"restart_max_count"`
+}
+
+// Update 更新容器配置（重启策略、资源限制等，无需重建）
+func (s *ContainerService) Update(ctx context.Context, containerID string, opts UpdateOptions) (containerTypes.UpdateResponse, error) {
+	restartPolicy := containerTypes.RestartPolicy{Name: "no"}
+	if opts.RestartPolicy != "" {
+		restartPolicy = containerTypes.RestartPolicy{
+			Name:              containerTypes.RestartPolicyMode(opts.RestartPolicy),
+			MaximumRetryCount: opts.RestartMaxCount,
+		}
+	}
+
+	// Docker 要求 MemorySwap >= Memory。当设置了内存限制但未指定 swap 时，
+	// 将 swap 设为 -1（无限），避免 "Memory limit should be smaller than memoryswap" 错误
+	if opts.Memory > 0 && opts.MemorySwap == 0 {
+		opts.MemorySwap = -1
+	}
+
+	config := containerTypes.UpdateConfig{
+		Resources: containerTypes.Resources{
+			Memory:      opts.Memory,
+			MemorySwap:  opts.MemorySwap,
+			CPUShares:   opts.CPUShares,
+			CPUPeriod:   opts.CPUPeriod,
+			CPUQuota:    opts.CPUQuota,
+			CpusetCpus:  opts.CPUSetCPUs,
+			CpusetMems:  opts.CPUSetMems,
+			NanoCPUs:    opts.NanoCPUs,
+			BlkioWeight: opts.BlkioWeight,
+		},
+		RestartPolicy: restartPolicy,
+	}
+
+	resp, err := s.client.ContainerUpdate(ctx, containerID, config)
+	if err != nil {
+		return containerTypes.UpdateResponse{}, fmt.Errorf("更新容器配置失败: %w", err)
+	}
+	return resp, nil
+}
+
+// RecreateOptions 重建容器选项（用于修改不可热更新的配置：环境变量、端口映射等）
+type RecreateOptions struct {
+	Env        []string          `json:"env"`  // 完整替换的环境变量列表
+	Ports      map[string]string `json:"ports"` // "80/tcp": "8080"，空值表示只暴露不绑定
+	Restart    string            `json:"restart"`
+	Memory     int64             `json:"memory"`
+	NanoCPUs   int64             `json:"nano_cpus"`
+	StartAfter bool              `json:"start_after"` // 重建后是否自动启动
+}
+
+// Recreate 重建容器（停止→删除→以相同名称和更新后的配置重建）
+// 用于修改 Docker 不允许热更新的配置（环境变量、端口映射等）
+func (s *ContainerService) Recreate(ctx context.Context, containerID string, opts RecreateOptions) (string, error) {
+	inspect, err := s.client.ContainerInspect(ctx, containerID)
+	if err != nil {
+		return "", fmt.Errorf("获取容器详情失败: %w", err)
+	}
+
+	// 停止并删除旧容器
+	_ = s.client.ContainerStop(ctx, containerID, containerTypes.StopOptions{})
+	if err := s.client.ContainerRemove(ctx, containerID, containerTypes.RemoveOptions{Force: true}); err != nil {
+		return "", fmt.Errorf("删除旧容器失败: %w", err)
+	}
+
+	// 名称去掉前导斜杠
+	name := strings.TrimPrefix(inspect.Name, "/")
+
+	// 端口映射
+	var portMap nat.PortMap
+	portSet := make(nat.PortSet)
+	if opts.Ports == nil {
+		// 未指定时保留现有端口映射
+		portMap = inspect.HostConfig.PortBindings
+		for port := range portMap {
+			portSet[port] = struct{}{}
+		}
+		for port := range inspect.Config.ExposedPorts {
+			portSet[port] = struct{}{}
+		}
+	} else {
+		portMap = make(nat.PortMap)
+		for containerPort, hostPort := range opts.Ports {
+			port := nat.Port(containerPort)
+			portSet[port] = struct{}{}
+			if hostPort != "" {
+				portMap[port] = []nat.PortBinding{{HostPort: hostPort}}
+			}
+		}
+	}
+
+	// 重启策略：未指定时保留原策略
+	restartPolicy := inspect.HostConfig.RestartPolicy
+	switch opts.Restart {
+	case "always":
+		restartPolicy = containerTypes.RestartPolicy{Name: "always"}
+	case "on-failure":
+		restartPolicy = containerTypes.RestartPolicy{Name: "on-failure"}
+	case "unless-stopped":
+		restartPolicy = containerTypes.RestartPolicy{Name: "unless-stopped"}
+	case "no":
+		restartPolicy = containerTypes.RestartPolicy{Name: "no"}
+	}
+
+	// 环境变量：未指定时保留原配置
+	env := opts.Env
+	if env == nil {
+		env = inspect.Config.Env
+	}
+
+	config := &containerTypes.Config{
+		Image:        inspect.Config.Image,
+		Cmd:          inspect.Config.Cmd,
+		Env:          env,
+		WorkingDir:   inspect.Config.WorkingDir,
+		Labels:       inspect.Config.Labels,
+		Entrypoint:   inspect.Config.Entrypoint,
+		ExposedPorts: portSet,
+	}
+
+	hostConfig := &containerTypes.HostConfig{
+		PortBindings:  portMap,
+		RestartPolicy: restartPolicy,
+		NetworkMode:   inspect.HostConfig.NetworkMode,
+		Binds:         inspect.HostConfig.Binds,
+		AutoRemove:    inspect.HostConfig.AutoRemove,
+		Resources: containerTypes.Resources{
+			Memory:   opts.Memory,
+			NanoCPUs: opts.NanoCPUs,
+		},
+	}
+
+	resp, err := s.client.ContainerCreate(ctx, config, hostConfig, nil, nil, name)
+	if err != nil {
+		return "", fmt.Errorf("重建容器失败: %w", err)
+	}
+
+	if opts.StartAfter {
+		if err := s.client.ContainerStart(ctx, resp.ID, containerTypes.StartOptions{}); err != nil {
+			return resp.ID, fmt.Errorf("容器已重建但启动失败: %w", err)
+		}
+	}
+
+	return resp.ID, nil
 }
 
 // getContainerName 获取容器名称（去掉前导斜杠）

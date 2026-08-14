@@ -49,6 +49,9 @@ func (r *Router) Setup() *gin.Engine {
 		// 镜像管理路由
 		setupImageRoutes(api)
 
+		// Registry 管理路由
+		setupRegistryRoutes(api)
+
 		// 卷管理路由
 		setupVolumeRoutes(api)
 
@@ -134,14 +137,23 @@ func setupContainerRoutes(rg *gin.RouterGroup) {
 	{
 		containers.GET("", ListContainers)
 		containers.POST("", CreateContainer)
+		containers.POST("/batch", BatchContainerOps)
 		containers.GET("/:id", GetContainer)
 		containers.POST("/:id/start", StartContainer)
 		containers.POST("/:id/stop", StopContainer)
 		containers.POST("/:id/restart", RestartContainer)
+		containers.POST("/:id/pause", PauseContainer)
+		containers.POST("/:id/unpause", UnpauseContainer)
+		containers.POST("/:id/rename", RenameContainer)
+		containers.POST("/:id/update", UpdateContainer)
+		containers.POST("/:id/recreate", RecreateContainer)
 		containers.DELETE("/:id", RemoveContainer)
 		containers.GET("/:id/logs", GetContainerLogs)
 		containers.GET("/:id/stats", GetContainerStats)
 		containers.POST("/:id/exec", ExecContainer)
+		containers.GET("/:id/files", ListContainerFiles)
+		containers.GET("/:id/files/download", DownloadContainerFile)
+		containers.POST("/:id/files/upload", UploadContainerFiles)
 	}
 }
 
@@ -151,10 +163,27 @@ func setupImageRoutes(rg *gin.RouterGroup) {
 	{
 		images.GET("", ListImages)
 		images.POST("/pull", PullImage)
+		images.POST("/build", BuildImage)
+		images.POST("/push", PushImage)
 		images.GET("/search", SearchImages)
 		images.GET("/:id", GetImage)
 		images.DELETE("/:id", RemoveImage)
 		images.POST("/:id/tag", TagImage)
+		images.GET("/:id/history", GetImageHistory)
+		images.GET("/:id/layers", GetImageLayers)
+	}
+}
+
+// setupRegistryRoutes 设置 Registry 管理路由
+func setupRegistryRoutes(rg *gin.RouterGroup) {
+	registries := rg.Group("/registries")
+	{
+		registries.GET("", ListRegistries)
+		registries.POST("", CreateRegistry)
+		registries.GET("/:id", GetRegistry)
+		registries.PUT("/:id", UpdateRegistry)
+		registries.DELETE("/:id", DeleteRegistry)
+		registries.POST("/:id/test", TestRegistryConnection)
 	}
 }
 

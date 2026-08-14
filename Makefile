@@ -1,4 +1,4 @@
-.PHONY: all build run clean test deps frontend-build build-full docker-build docker-up docker-down docker-logs
+.PHONY: all build run start clean test deps frontend-build build-full docker-build docker-up docker-down docker-logs
 
 APP_NAME := rubick
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
@@ -12,6 +12,11 @@ build:
 
 run:
 	CGO_ENABLED=1 go run ./cmd/server
+
+# 固定化启动（端口等参数通过 RUBICK_SERVER_* 环境变量注入，见 scripts/start.sh）
+# 用法: make start | make start ARGS="--dev" | make start ARGS="--docker"
+start:
+	./scripts/start.sh $(ARGS)
 
 clean:
 	rm -rf bin/

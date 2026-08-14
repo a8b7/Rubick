@@ -8,6 +8,16 @@
             返回
           </Button>
           <CardTitle>容器详情: {{ container?.name }}</CardTitle>
+          <div class="ml-auto flex gap-2">
+            <Button size="sm" variant="outline" @click="showEditDialog = true">
+              <Icon icon="mdi:tune-variant" class="size-4" />
+              编辑配置
+            </Button>
+            <Button size="sm" variant="outline" @click="showFilesDialog = true">
+              <Icon icon="mdi:folder-open" class="size-4" />
+              文件
+            </Button>
+          </div>
         </div>
 
         <div v-if="container">
@@ -28,7 +38,7 @@
               <TableRow>
                 <TableCell class="font-medium">状态</TableCell>
                 <TableCell>
-                  <Badge :class="container.state === 'running' ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600' : 'border-destructive/20 bg-destructive/10 text-destructive'">
+                  <Badge :class="container.state === 'running' ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600' : container.state === 'paused' ? 'border-amber-500/20 bg-amber-500/10 text-amber-600' : 'border-destructive/20 bg-destructive/10 text-destructive'">
                     {{ container.state }}
                   </Badge>
                 </TableCell>
@@ -43,6 +53,42 @@
               </TableRow>
             </TableBody>
           </Table>
+        </div>
+      </CardContent>
+    </Card>
+
+    <!-- 端口映射 -->
+    <Card class="mt-4 shadow-xl py-0">
+      <CardContent class="p-6">
+        <CardTitle class="mb-4 flex items-center gap-2">
+          <Icon icon="mdi:link-variant" class="size-5" />
+          端口映射
+        </CardTitle>
+        <div v-if="container?.ports && container.ports.length > 0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>主机地址</TableHead>
+                <TableHead>主机端口</TableHead>
+                <TableHead>容器端口</TableHead>
+                <TableHead>协议</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="(p, i) in container.ports" :key="i">
+                <TableCell class="font-mono text-sm">{{ p.ip || '0.0.0.0' }}</TableCell>
+                <TableCell class="font-mono text-sm">{{ p.public_port || '-' }}</TableCell>
+                <TableCell class="font-mono text-sm">{{ p.private_port }}</TableCell>
+                <TableCell>
+                  <Badge variant="outline">{{ p.type }}</Badge>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+        <div v-else class="py-8 text-center text-muted-foreground">
+          <Icon icon="mdi:link-variant-off" class="mx-auto mb-2 size-9" />
+          <p>未发布端口（修改端口映射需重建容器，点击右上角"编辑配置"）</p>
         </div>
       </CardContent>
     </Card>
@@ -145,6 +191,22 @@
         </div>
       </CardContent>
     </Card>
+
+    <!-- 编辑配置 -->
+    <ContainerEditDialog
+      :open="showEditDialog"
+      :container-id="route.params.id as string"
+      @update:open="(o) => showEditDialog = o"
+      @updated="loadContainer"
+    />
+
+    <!-- 容器文件 -->
+    <ContainerFilesDialog
+      :open="showFilesDialog"
+      :container-id="route.params.id as string"
+      :container-name="container?.name || ''"
+      @update:open="(o) => showFilesDialog = o"
+    />
   </div>
 </template>
 
@@ -155,6 +217,8 @@ import { Icon } from '@iconify/vue'
 import { useHostStore } from '@/stores'
 import { containerApi, type Container } from '@/api'
 import LogViewer from '@/components/LogViewer.vue'
+import ContainerEditDialog from '@/components/ContainerEditDialog.vue'
+import ContainerFilesDialog from '@/components/ContainerFilesDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableRow, TableCell, TableHeader, TableHead } from '@/components/ui/table'
@@ -163,6 +227,9 @@ import { Badge } from '@/components/ui/badge'
 const route = useRoute()
 const hostStore = useHostStore()
 const container = ref<Container | null>(null)
+
+const showEditDialog = ref(false)
+const showFilesDialog = ref(false)
 
 const isRunning = computed(() => container.value?.state === 'running')
 
