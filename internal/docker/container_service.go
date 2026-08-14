@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"strconv"
@@ -99,7 +100,8 @@ type CreateContainerOptions struct {
 	Restart    string            `json:"restart"`
 }
 
-// ContainerStats 容器资源统计
+// ContainerStats 容器资源统计（CPU/内存为瞬时值，网络/块IO为容器启动以来的累计值，
+// 调用方按时间差计算速率）
 type ContainerStats struct {
 	CPUPercent    float64 `json:"cpu_percent"`
 	MemoryUsage   uint64  `json:"memory_usage"`
@@ -109,6 +111,8 @@ type ContainerStats struct {
 	NetworkTx     uint64  `json:"network_tx"`
 	BlockRead     uint64  `json:"block_read"`
 	BlockWrite    uint64  `json:"block_write"`
+	Pids          uint64  `json:"pids"`
+	OnlineCPUs    uint32  `json:"online_cpus"`
 }
 
 // List 列出容器
@@ -363,7 +367,7 @@ func DemuxLogs(reader io.ReadCloser) io.ReadCloser {
 	return pr
 }
 
-// Stats 获取容器资源统计
+// Stats 获取容器资源统计（单次采样）
 func (s *ContainerService) Stats(ctx context.Context, containerID string) (*ContainerStats, error) {
 	resp, err := s.client.ContainerStats(ctx, containerID, false)
 	if err != nil {
@@ -371,13 +375,114 @@ func (s *ContainerService) Stats(ctx context.Context, containerID string) (*Cont
 	}
 	defer resp.Body.Close()
 
-	// 简化实现：返回基本统计信息
-	// 完整实现需要解析 JSON 响应
-	return &ContainerStats{
-		CPUPercent:  0,
-		MemoryUsage: 0,
-		MemoryLimit: 0,
-	}, nil
+	var v containerTypes.StatsResponse
+	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
+		return nil, fmt.Errorf("解析容器统计失败: %w", err)
+	}
+	return calculateContainerStats(&v), nil
+}
+
+// StatsChannel 返回持续推送的容器统计通道（约每秒一条），ctx 取消时通道关闭。
+// 容器停止等原因导致流结束时，通过 errCh 返回错误
+func (s *ContainerService) StatsChannel(ctx context.Context, containerID string) (<-chan *ContainerStats, <-chan error) {
+	statsCh := make(chan *ContainerStats)
+	errCh := make(chan error, 1)
+
+	go func() {
+		defer close(statsCh)
+
+		resp, err := s.client.ContainerStats(ctx, containerID, true)
+		if err != nil {
+			errCh <- fmt.Errorf("获取容器统计失败: %w", err)
+			return
+		}
+		defer resp.Body.Close()
+
+		decoder := json.NewDecoder(resp.Body)
+		for {
+			var v containerTypes.StatsResponse
+			if err := decoder.Decode(&v); err != nil {
+				if ctx.Err() == nil {
+					errCh <- fmt.Errorf("统计流已结束: %w", err)
+				}
+				return
+			}
+			stats := calculateContainerStats(&v)
+			select {
+			case statsCh <- stats:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+
+	return statsCh, errCh
+}
+
+// calculateContainerStats 将 Docker 原始统计转换为展示用的聚合值（与 docker stats CLI 口径一致）
+func calculateContainerStats(v *containerTypes.StatsResponse) *ContainerStats {
+	stats := &ContainerStats{
+		MemoryLimit: v.MemoryStats.Limit,
+		Pids:        v.PidsStats.Current,
+		OnlineCPUs:  v.CPUStats.OnlineCPUs,
+	}
+
+	// CPU 使用率 = (容器CPU增量 / 系统CPU增量) * 核数 * 100
+	cpuDelta := float64(v.CPUStats.CPUUsage.TotalUsage) - float64(v.PreCPUStats.CPUUsage.TotalUsage)
+	systemDelta := float64(v.CPUStats.SystemUsage) - float64(v.PreCPUStats.SystemUsage)
+	if systemDelta > 0 && cpuDelta > 0 {
+		onlineCPUs := v.CPUStats.OnlineCPUs
+		if onlineCPUs == 0 {
+			onlineCPUs = uint32(len(v.CPUStats.CPUUsage.PercpuUsage))
+		}
+		if onlineCPUs == 0 {
+			onlineCPUs = v.NumProcs
+		}
+		if onlineCPUs == 0 {
+			onlineCPUs = 1
+		}
+		stats.OnlineCPUs = onlineCPUs
+		stats.CPUPercent = (cpuDelta / systemDelta) * float64(onlineCPUs) * 100
+	}
+
+	// 内存：从 usage 中扣除缓存页（cgroup v2: inactive_file；v1: total_inactive_file）
+	if v.MemoryStats.PrivateWorkingSet > 0 { // Windows
+		stats.MemoryUsage = v.MemoryStats.PrivateWorkingSet
+	} else {
+		stats.MemoryUsage = v.MemoryStats.Usage
+		if v.MemoryStats.Stats != nil {
+			inactive := uint64(0)
+			if v2, ok := v.MemoryStats.Stats["inactive_file"]; ok {
+				inactive = v2
+			} else if v1, ok := v.MemoryStats.Stats["total_inactive_file"]; ok {
+				inactive = v1
+			}
+			if stats.MemoryUsage > inactive {
+				stats.MemoryUsage -= inactive
+			}
+		}
+	}
+	if v.MemoryStats.Limit > 0 {
+		stats.MemoryPercent = float64(stats.MemoryUsage) / float64(v.MemoryStats.Limit) * 100
+	}
+
+	// 网络：多网卡累加
+	for _, net := range v.Networks {
+		stats.NetworkRx += net.RxBytes
+		stats.NetworkTx += net.TxBytes
+	}
+
+	// 块IO：按操作类型累加字节数
+	for _, entry := range v.BlkioStats.IoServiceBytesRecursive {
+		switch entry.Op {
+		case "read":
+			stats.BlockRead += entry.Value
+		case "write":
+			stats.BlockWrite += entry.Value
+		}
+	}
+
+	return stats
 }
 
 // ExecCreate 创建执行命令

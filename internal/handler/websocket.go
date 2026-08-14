@@ -4,12 +4,15 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"rubick/internal/docker"
 	"rubick/internal/repository"
 	"time"
 
 	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/events"
+	"github.com/docker/docker/api/types/filters"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )
@@ -303,4 +306,210 @@ func sendWSError(conn *websocket.Conn, message string) {
 		Type:    "error",
 		Content: message,
 	})
+}
+
+// StatsWebSocketMessage 容器统计 WebSocket 消息
+type StatsWebSocketMessage struct {
+	Type    string                `json:"type"` // stats | ping | error
+	Content string                `json:"content,omitempty"`
+	Data    *docker.ContainerStats `json:"data,omitempty"`
+}
+
+// ContainerStatsWS WebSocket 容器资源统计（约每秒推送一条）
+func ContainerStatsWS(c *gin.Context) {
+	hostID := c.Query("host_id")
+	containerID := c.Param("id")
+
+	if hostID == "" || containerID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "缺少必要参数"})
+		return
+	}
+
+	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+
+	host, err := repository.GetHostByID(hostID)
+	if err != nil {
+		sendWSError(conn, "主机不存在")
+		return
+	}
+
+	manager := docker.GetManager()
+	dockerConn, err := manager.GetClient(c.Request.Context(), host)
+	if err != nil {
+		sendWSError(conn, "连接 Docker 失败")
+		return
+	}
+
+	client, err := dockerConn.Connect(c.Request.Context())
+	if err != nil {
+		sendWSError(conn, "连接 Docker 失败")
+		return
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	svc := docker.NewContainerService(client)
+	statsCh, errCh := svc.StatsChannel(ctx, containerID)
+
+	// 读取（并丢弃）客户端消息，用于感知断开连接
+	go func() {
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				cancel()
+				return
+			}
+		}
+	}()
+
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case err := <-errCh:
+			if err != nil && !errors.Is(err, context.Canceled) {
+				conn.WriteJSON(StatsWebSocketMessage{
+					Type:    "error",
+					Content: err.Error(),
+				})
+			}
+			return
+		case stats, ok := <-statsCh:
+			if !ok {
+				return
+			}
+			if err := conn.WriteJSON(StatsWebSocketMessage{
+				Type: "stats",
+				Data: stats,
+			}); err != nil {
+				cancel()
+				return
+			}
+		case <-ticker.C:
+			if err := conn.WriteJSON(StatsWebSocketMessage{Type: "ping"}); err != nil {
+				cancel()
+				return
+			}
+		}
+	}
+}
+
+// EventPayload 推送给前端的 Docker 事件
+type EventPayload struct {
+	Type       string            `json:"type"` // container | image | volume | network
+	Action     string            `json:"action"`
+	ActorID    string            `json:"actor_id"`
+	Attributes map[string]string `json:"attributes,omitempty"`
+	TimeNano   int64             `json:"time_nano"`
+}
+
+// EventWebSocketMessage Docker 事件 WebSocket 消息
+type EventWebSocketMessage struct {
+	Type    string        `json:"type"` // event | ping | error
+	Content string        `json:"content,omitempty"`
+	Event   *EventPayload `json:"event,omitempty"`
+}
+
+// EventsWS WebSocket Docker 事件流（容器/镜像/卷/网络的增删改事件，用于前端自动刷新）
+func EventsWS(c *gin.Context) {
+	hostID := c.Query("host_id")
+
+	if hostID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "缺少必要参数"})
+		return
+	}
+
+	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+
+	host, err := repository.GetHostByID(hostID)
+	if err != nil {
+		sendWSError(conn, "主机不存在")
+		return
+	}
+
+	manager := docker.GetManager()
+	dockerConn, err := manager.GetClient(c.Request.Context(), host)
+	if err != nil {
+		sendWSError(conn, "连接 Docker 失败")
+		return
+	}
+
+	client, err := dockerConn.Connect(c.Request.Context())
+	if err != nil {
+		sendWSError(conn, "连接 Docker 失败")
+		return
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	eventFilter := filters.NewArgs(
+		filters.Arg("type", "container"),
+		filters.Arg("type", "image"),
+		filters.Arg("type", "volume"),
+		filters.Arg("type", "network"),
+	)
+	eventsCh, errCh := client.Events(ctx, events.ListOptions{Filters: eventFilter})
+
+	// 读取（并丢弃）客户端消息，用于感知断开连接
+	go func() {
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				cancel()
+				return
+			}
+		}
+	}()
+
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case err := <-errCh:
+			if err != nil && !errors.Is(err, context.Canceled) {
+				conn.WriteJSON(EventWebSocketMessage{
+					Type:    "error",
+					Content: err.Error(),
+				})
+			}
+			return
+		case ev, ok := <-eventsCh:
+			if !ok {
+				return
+			}
+			payload := EventPayload{
+				Type:       string(ev.Type),
+				Action:     string(ev.Action),
+				ActorID:    ev.Actor.ID,
+				Attributes: ev.Actor.Attributes,
+				TimeNano:   ev.TimeNano,
+			}
+			if err := conn.WriteJSON(EventWebSocketMessage{
+				Type:  "event",
+				Event: &payload,
+			}); err != nil {
+				cancel()
+				return
+			}
+		case <-ticker.C:
+			if err := conn.WriteJSON(EventWebSocketMessage{Type: "ping"}); err != nil {
+				cancel()
+				return
+			}
+		}
+	}
 }

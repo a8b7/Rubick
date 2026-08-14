@@ -12,7 +12,12 @@
         :icon="expanded ? 'mdi:chevron-down' : 'mdi:chevron-right'"
         class="size-3.5 text-muted-foreground/70"
       />
-      <Icon :icon="getIcon()" class="size-4" :class="getIconColor()" />
+      <Icon
+        :icon="getIcon()"
+        class="size-4"
+        :class="type === 'container' && runningCount > 0 ? 'text-emerald-500' : getIconColor()"
+        :title="type === 'container' && runningCount > 0 ? `${runningCount}/${items.length} 运行中` : undefined"
+      />
       <span class="text-sm text-foreground/80">{{ getLabel() }}</span>
       <span class="ml-auto text-xs text-muted-foreground/70">{{ items.length }}</span>
       <!-- 镜像分组：模块级操作 -->
@@ -81,7 +86,12 @@
               :icon="expandedComposeGroups.has(group.name) ? 'mdi:chevron-down' : 'mdi:chevron-right'"
               class="size-3.5 text-muted-foreground/60"
             />
-            <Icon icon="mdi:file-document-outline" class="size-3.5 text-muted-foreground" />
+            <Icon
+              icon="mdi:file-document-outline"
+              class="size-3.5"
+              :class="getRunningCount(group.containers) > 0 ? 'text-emerald-500' : 'text-muted-foreground'"
+              :title="getRunningCount(group.containers) > 0 ? `${getRunningCount(group.containers)}/${group.containers.length} 运行中` : undefined"
+            />
             <span class="text-sm text-foreground/70">{{ group.name }}</span>
             <span class="ml-auto text-xs text-muted-foreground/60">{{ group.containers.length }}</span>
           </div>
@@ -118,7 +128,12 @@
               :icon="expandedComposeGroups.has('__standalone__') ? 'mdi:chevron-down' : 'mdi:chevron-right'"
               class="size-3.5 text-muted-foreground/60"
             />
-            <Icon icon="mdi:cube-outline" class="size-3.5 text-muted-foreground/70" />
+            <Icon
+              icon="mdi:cube-outline"
+              class="size-3.5"
+              :class="getRunningCount(standaloneContainers) > 0 ? 'text-emerald-500' : 'text-muted-foreground/70'"
+              :title="getRunningCount(standaloneContainers) > 0 ? `${getRunningCount(standaloneContainers)}/${standaloneContainers.length} 运行中` : undefined"
+            />
             <span class="text-sm text-foreground/60">独立容器</span>
             <span class="ml-auto text-xs text-muted-foreground/60">{{ standaloneContainers.length }}</span>
           </div>
@@ -233,6 +248,17 @@ const standaloneContainers = computed<Container[]>(() => {
   const containers = props.items as Container[]
   return containers.filter(c => !c.labels?.['com.docker.compose.project'])
 })
+
+// 运行中的容器数量（顶层「容器」分组的绿点）
+const runningCount = computed<number>(() => {
+  if (props.type !== 'container') return 0
+  return (props.items as Container[]).filter(c => c.state === 'running').length
+})
+
+// 指定容器列表中运行中的数量（Compose 子分组/独立容器分组的绿点）
+function getRunningCount(containers: Container[]): number {
+  return containers.filter(c => c.state === 'running').length
+}
 
 function toggleComposeGroup(name: string) {
   if (expandedComposeGroups.value.has(name)) {

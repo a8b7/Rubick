@@ -9,6 +9,10 @@
         <Icon icon="mdi:information-outline" class="size-4" />
         <span>详情</span>
       </TabsTrigger>
+      <TabsTrigger v-if="type === 'container'" value="stats">
+        <Icon icon="mdi:chart-line" class="size-4" />
+        <span>监控</span>
+      </TabsTrigger>
       <TabsTrigger v-if="type === 'container' || type === 'compose'" value="logs">
         <Icon icon="mdi:text-box-outline" class="size-4" />
         <span>日志</span>
@@ -25,7 +29,7 @@
 import { Icon } from '@iconify/vue'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
-type TabValue = 'detail' | 'logs' | 'terminal'
+type TabValue = 'detail' | 'stats' | 'logs' | 'terminal'
 
 defineProps<{
   modelValue: TabValue

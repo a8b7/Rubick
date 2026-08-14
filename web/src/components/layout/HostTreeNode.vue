@@ -15,7 +15,7 @@ const props = defineProps<{
   host: Host
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'select', selection: { hostId: string; type: string; id: string; name: string }): void
   (e: 'create-compose', hostId: string): void
   (e: 'pull-image', hostId: string): void
@@ -54,6 +54,17 @@ function getHostIcon(): string {
 
 function toggleExpand() {
   resourceStore.toggleHostExpand(props.host.id)
+}
+
+// 点击主机：展开/收起资源树，同时在右侧显示主机详情（含磁盘用量）
+function handleHostClick() {
+  toggleExpand()
+  emit('select', {
+    hostId: props.host.id,
+    type: 'host',
+    id: props.host.id,
+    name: props.host.name,
+  })
 }
 
 function isGroupExpanded(type: string): boolean {
@@ -169,7 +180,7 @@ async function handleDelete() {
         'flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 transition-colors',
         isExpanded ? 'bg-muted' : 'hover:bg-muted/50'
       ]"
-      @click="toggleExpand"
+      @click="handleHostClick"
       @contextmenu="handleContextMenu"
     >
       <Icon

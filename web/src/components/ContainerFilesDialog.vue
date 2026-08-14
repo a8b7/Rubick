@@ -84,7 +84,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import { useHostStore } from '@/stores'
 import { containerApi, type ContainerFile } from '@/api'
 import { showToast } from '@/utils/toast'
 import { Button } from '@/components/ui/button'
@@ -94,10 +93,8 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 
-const props = defineProps<{ open: boolean; containerId: string; containerName: string }>()
+const props = defineProps<{ open: boolean; hostId: string; containerId: string; containerName: string }>()
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
-
-const hostStore = useHostStore()
 
 const path = ref('/')
 const pathInput = ref('/')
@@ -118,10 +115,10 @@ function normalizePath(p: string): string {
 }
 
 async function loadFiles() {
-  if (!hostStore.currentHostId || !props.containerId) return
+  if (!props.hostId || !props.containerId) return
   loading.value = true
   try {
-    const res = await containerApi.listFiles(hostStore.currentHostId, props.containerId, path.value)
+    const res = await containerApi.listFiles(props.hostId, props.containerId, path.value)
     files.value = res.data.data.files
   } catch {
     // 错误已由拦截器提示
@@ -159,10 +156,10 @@ function goUp() {
 }
 
 async function download(file: ContainerFile) {
-  if (!hostStore.currentHostId || !props.containerId) return
+  if (!props.hostId || !props.containerId) return
   try {
     const fullPath = normalizePath(path.value + '/' + file.name)
-    const blob = await containerApi.downloadFile(hostStore.currentHostId, props.containerId, fullPath)
+    const blob = await containerApi.downloadFile(props.hostId, props.containerId, fullPath)
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -179,9 +176,9 @@ async function download(file: ContainerFile) {
 async function uploadFiles(e: Event) {
   const input = e.target as HTMLInputElement
   if (!input.files || !input.files.length) return
-  if (!hostStore.currentHostId || !props.containerId) return
+  if (!props.hostId || !props.containerId) return
   try {
-    await containerApi.uploadFiles(hostStore.currentHostId, props.containerId, path.value, input.files)
+    await containerApi.uploadFiles(props.hostId, props.containerId, path.value, input.files)
     showToast('文件上传成功', 'success')
     loadFiles()
   } catch {

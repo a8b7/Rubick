@@ -195,6 +195,7 @@
     <!-- 编辑配置 -->
     <ContainerEditDialog
       :open="showEditDialog"
+      :host-id="hostStore.currentHostId"
       :container-id="route.params.id as string"
       @update:open="(o) => showEditDialog = o"
       @updated="loadContainer"
@@ -203,6 +204,7 @@
     <!-- 容器文件 -->
     <ContainerFilesDialog
       :open="showFilesDialog"
+      :host-id="hostStore.currentHostId"
       :container-id="route.params.id as string"
       :container-name="container?.name || ''"
       @update:open="(o) => showFilesDialog = o"

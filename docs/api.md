@@ -451,6 +451,8 @@ GET /containers/:id/logs?host_id=:host_id
 
 ### 获取容器统计
 
+单次采样。CPU/内存为瞬时值；网络与块 IO 为容器启动以来的累计值，调用方可按时间差计算速率。内存已扣除缓存页（与 `docker stats` 口径一致）。
+
 ```http
 GET /containers/:id/stats?host_id=:host_id
 ```
@@ -461,38 +463,16 @@ GET /containers/:id/stats?host_id=:host_id
 {
   "code": 0,
   "data": {
-    "read": "2026-03-22T08:00:00Z",
-    "pids_stats": {
-      "current": 10
-    },
-    "memory_stats": {
-      "usage": 10485760,
-      "limit": 104857600,
-      "stats": {
-        "active_anon": 8388608,
-        "active_file": 1048576
-      }
-    },
-    "cpu_stats": {
-      "cpu_usage": {
-        "total_usage": 1234567890,
-        "percpu_usage": [617283945, 617283945]
-      },
-      "system_cpu_usage": 9876543210,
-      "online_cpus": 2
-    },
-    "networks": {
-      "eth0": {
-        "rx_bytes": 1024000,
-        "rx_packets": 1000,
-        "rx_errors": 0,
-        "rx_dropped": 0,
-        "tx_bytes": 2048000,
-        "tx_packets": 2000,
-        "tx_errors": 0,
-        "tx_dropped": 0
-      }
-    }
+    "cpu_percent": 1.25,
+    "memory_usage": 10485760,
+    "memory_limit": 104857600,
+    "memory_percent": 10.0,
+    "network_rx": 1024000,
+    "network_tx": 2048000,
+    "block_read": 423333888,
+    "block_write": 5656576,
+    "pids": 10,
+    "online_cpus": 2
   }
 }
 ```
@@ -1122,6 +1102,131 @@ ws://localhost:8080/api/v1/ws/compose/:id/logs
 | tail | int | 起始行数 |
 | timestamps | bool | 显示时间戳 |
 | services | string | 指定服务名 |
+
+### 容器资源统计流
+
+约每秒推送一条统计（字段与 `GET /containers/:id/stats` 相同），用于监控图表。
+
+```
+ws://localhost:8080/api/v1/ws/containers/:id/stats?host_id=:host_id
+```
+
+**消息格式**:
+
+```json
+{ "type": "stats", "data": { "cpu_percent": 1.25, "memory_usage": 10485760, "...": "..." } }
+{ "type": "ping" }
+{ "type": "error", "content": "统计流已结束: ..." }
+```
+
+### Docker 事件流
+
+推送容器/镜像/卷/网络的增删改事件，用于前端列表自动刷新。连接断开后客户端应退避重连。
+
+```
+ws://localhost:8080/api/v1/ws/events?host_id=:host_id
+```
+
+**消息格式**:
+
+```json
+{
+  "type": "event",
+  "event": {
+    "type": "container",
+    "action": "start",
+    "actor_id": "9ff469727e1b...",
+    "attributes": { "image": "nginx", "name": "web" },
+    "time_nano": 1786721718478061600
+  }
+}
+```
+
+`type` 为 `container` / `image` / `volume` / `network`；心跳消息 `{ "type": "ping" }` 每 30 秒一条。
+
+## 系统信息
+
+### Docker 引擎信息
+
+```http
+GET /system/info?host_id=:host_id
+```
+
+**响应示例**:
+
+```json
+{
+  "code": 0,
+  "data": {
+    "version": "29.4.0",
+    "api_version": "1.54",
+    "os": "OrbStack",
+    "arch": "aarch64",
+    "kernel_version": "7.0.14",
+    "docker_root_dir": "/var/lib/docker",
+    "driver": "overlay2",
+    "ncpu": 10,
+    "mem_total": 16820461568,
+    "containers": 71,
+    "containers_running": 3,
+    "containers_paused": 0,
+    "containers_stopped": 68,
+    "images": 170
+  }
+}
+```
+
+### 磁盘用量
+
+`docker system df` 聚合结果。明细列表已按占用从大到小排序。
+
+```http
+GET /system/df?host_id=:host_id
+```
+
+**响应示例**:
+
+```json
+{
+  "code": 0,
+  "data": {
+    "images": { "count": 140, "active": 46, "size": 57213106476, "reclaimable": 37942327030 },
+    "containers": { "count": 71, "active": 3, "size": 12620598369, "reclaimable": 12620081988 },
+    "volumes": { "count": 88, "active": 16, "size": 5489031415, "reclaimable": 4888922321 },
+    "build_cache": { "count": 350, "active": 0, "size": 13894573388, "reclaimable": 13894573388 },
+    "total_size": 89217309648,
+    "image_items": [
+      {
+        "id": "sha256:...",
+        "repo_tags": ["nginx:latest"],
+        "created": 1755300000,
+        "size": 1303798816,
+        "shared_size": 4096,
+        "in_use": true
+      }
+    ],
+    "container_items": [
+      { "id": "9ff469...", "name": "web", "image": "nginx:latest", "running": true, "size_rw": 1048576, "size_root_fs": 1303798816 }
+    ],
+    "volume_items": [
+      { "name": "data", "driver": "local", "size": 2642598793, "in_use": false }
+    ],
+    "build_cache_items": [
+      { "id": "abcd1234", "type": "regular", "description": "COPY . /app", "size": 1048576, "in_use": false, "last_used_at": 1755300000000 }
+    ]
+  }
+}
+```
+
+字段说明：
+
+| 字段 | 说明 |
+|------|------|
+| `*.count` | 对象总数 |
+| `*.active` | 使用中数量（被引用的镜像 / 运行中的容器 / 被挂载的卷） |
+| `*.size` | 占用字节数（镜像为总大小、容器为可写层、卷为数据大小） |
+| `*.reclaimable` | 可回收字节数（未使用对象的占用合计） |
+| `total_size` | 四类占用之和 |
 
 ## 错误码
 

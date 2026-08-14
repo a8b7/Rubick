@@ -61,10 +61,19 @@ func (r *Router) Setup() *gin.Engine {
 		// Compose 管理路由
 		setupComposeRoutes(api)
 
+		// 系统信息路由（Docker info / system df）
+		system := api.Group("/system")
+		{
+			system.GET("/info", GetSystemInfo)
+			system.GET("/df", GetSystemDiskUsage)
+		}
+
 		// WebSocket 路由
 		api.GET("/ws/containers/:id/logs", ContainerLogsWS)
 		api.GET("/ws/containers/:id/exec", ContainerExecWS)
+		api.GET("/ws/containers/:id/stats", ContainerStatsWS)
 		api.GET("/ws/compose/:id/logs", ComposeLogsWS)
+		api.GET("/ws/events", EventsWS)
 	}
 
 	// 静态文件服务

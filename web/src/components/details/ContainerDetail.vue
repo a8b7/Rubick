@@ -154,6 +154,15 @@
                 <TableCell>{{ port.type }}</TableCell>
                 <TableCell>
                   <Button
+                    v-if="portUrl(port)"
+                    variant="ghost"
+                    size="xs"
+                    title="打开网页"
+                    @click="openPort(port)"
+                  >
+                    <Icon icon="mdi:open-in-new" class="size-4" />
+                  </Button>
+                  <Button
                     v-if="port.public_port"
                     variant="ghost"
                     size="xs"
@@ -195,6 +204,7 @@
     <!-- 编辑配置 -->
     <ContainerEditDialog
       :open="showEditDialog"
+      :host-id="props.hostId"
       :container-id="props.containerId"
       @update:open="(o) => showEditDialog = o"
       @updated="loadContainer"
@@ -203,6 +213,7 @@
     <!-- 容器文件 -->
     <ContainerFilesDialog
       :open="showFilesDialog"
+      :host-id="props.hostId"
       :container-id="props.containerId"
       :container-name="container?.name || ''"
       @update:open="(o) => showFilesDialog = o"
@@ -230,11 +241,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import { containerApi, type Container } from '@/api'
+import { containerApi, type Container, type PortMapping } from '@/api'
 import { showToast } from '@/utils/toast'
-import { useResourceStore } from '@/stores'
+import { useResourceStore, useHostStore, useEventsStore } from '@/stores'
 import Confirm from '@/components/Confirm.vue'
 import ContainerEditDialog from '@/components/ContainerEditDialog.vue'
 import ContainerFilesDialog from '@/components/ContainerFilesDialog.vue'
@@ -257,6 +268,8 @@ const emit = defineEmits<{
 }>()
 
 const resourceStore = useResourceStore()
+const hostStore = useHostStore()
+const eventsStore = useEventsStore()
 
 const container = ref<Container | null>(null)
 const loading = ref(false)
@@ -395,6 +408,47 @@ function copyPort(ip: string, port: number) {
   })
 }
 
+// 生成端口的网页地址：端口发布在 Docker 宿主机上——
+// 绑定了具体 IP 用该 IP；本地主机用当前访问地址；远程主机用其配置地址
+function portUrl(port: PortMapping): string {
+  if (!port.public_port || port.type !== 'tcp') return ''
+
+  let host = ''
+  if (port.ip && port.ip !== '0.0.0.0' && port.ip !== '::') {
+    host = port.ip.includes(':') ? `[${port.ip}]` : port.ip
+  } else {
+    const dockerHost = hostStore.hosts.find(h => h.id === props.hostId)
+    if (dockerHost && dockerHost.type !== 'local' && dockerHost.host) {
+      host = dockerHost.host
+    } else {
+      host = window.location.hostname
+    }
+  }
+  return `http://${host}:${port.public_port}`
+}
+
+function openPort(port: PortMapping) {
+  const url = portUrl(port)
+  if (url) window.open(url, '_blank', 'noopener')
+}
+
+// 监听 Docker 事件：本容器状态变化时自动刷新详情（与列表刷新去抖一致）
+let eventRefreshTimer: number | null = null
+watch(() => eventsStore.seq, () => {
+  const ev = eventsStore.lastEvent
+  if (!ev || ev.hostId !== props.hostId) return
+  if (ev.type !== 'container' || ev.actorId !== props.containerId) return
+
+  if (eventRefreshTimer !== null) clearTimeout(eventRefreshTimer)
+  eventRefreshTimer = window.setTimeout(() => {
+    eventRefreshTimer = null
+    loadContainer()
+  }, 800)
+})
+
 watch(() => props.containerId, loadContainer)
 onMounted(loadContainer)
+onBeforeUnmount(() => {
+  if (eventRefreshTimer !== null) clearTimeout(eventRefreshTimer)
+})
 </script>

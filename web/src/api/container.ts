@@ -251,7 +251,7 @@ export interface ExecCreateRequest {
   stderr?: boolean
 }
 
-// 容器统计
+// 容器统计（CPU/内存为瞬时值，网络/块IO为累计值）
 export interface ContainerStats {
   cpu_percent: number
   memory_usage: number
@@ -261,4 +261,6 @@ export interface ContainerStats {
   network_tx: number
   block_read: number
   block_write: number
+  pids: number
+  online_cpus: number
 }

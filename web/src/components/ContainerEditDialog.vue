@@ -109,7 +109,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import { useHostStore } from '@/stores'
 import { containerApi, type Container } from '@/api'
 import { showToast } from '@/utils/toast'
 import { Button } from '@/components/ui/button'
@@ -122,13 +121,11 @@ import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 
-const props = defineProps<{ open: boolean; containerId: string }>()
+const props = defineProps<{ open: boolean; hostId: string; containerId: string }>()
 const emit = defineEmits<{
   'update:open': [value: boolean]
   updated: []
 }>()
-
-const hostStore = useHostStore()
 
 const container = ref<Container | null>(null)
 const loading = ref(false)
@@ -143,10 +140,10 @@ const portRows = ref<{ containerPort: string; hostPort: string }[]>([])
 const startAfter = ref(true)
 
 async function loadContainer() {
-  if (!hostStore.currentHostId || !props.containerId) return
+  if (!props.hostId || !props.containerId) return
   loading.value = true
   try {
-    const res = await containerApi.get(hostStore.currentHostId, props.containerId)
+    const res = await containerApi.get(props.hostId, props.containerId)
     container.value = res.data.data
     const c = res.data.data
     restartPolicy.value = c.restart_policy?.name || 'no'
@@ -170,10 +167,10 @@ function addPortRow() {
 }
 
 async function applyUpdate() {
-  if (!hostStore.currentHostId || !container.value) return
+  if (!props.hostId || !container.value) return
   updating.value = true
   try {
-    await containerApi.update(hostStore.currentHostId, container.value.id, {
+    await containerApi.update(props.hostId, container.value.id, {
       restart_policy: restartPolicy.value,
       memory: Math.round(memoryMB.value * 1024 * 1024),
       nano_cpus: Math.round(cpuCores.value * 1e9),
@@ -188,7 +185,7 @@ async function applyUpdate() {
 }
 
 async function applyRecreate() {
-  if (!hostStore.currentHostId || !container.value) return
+  if (!props.hostId || !container.value) return
   const env = envInput.value
     .split('\n')
     .map((l) => l.trim())
@@ -203,7 +200,7 @@ async function applyRecreate() {
 
   recreating.value = true
   try {
-    await containerApi.recreate(hostStore.currentHostId, container.value.id, {
+    await containerApi.recreate(props.hostId, container.value.id, {
       env: env.length ? env : undefined,
       ports: Object.keys(ports).length ? ports : undefined,
       restart: restartPolicy.value,

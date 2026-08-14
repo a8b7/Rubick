@@ -69,3 +69,4 @@ ab.sh
 e2e-*.js
 e2e-*.sh
 e2e-*.png
+gui-test-screenshots/

@@ -10,6 +10,9 @@ import { useHostStore } from './host'
 // 资源类型
 export type ResourceType = 'host' | 'container' | 'image' | 'volume' | 'network' | 'compose'
 
+// 资源缓存中的数据类别（与 ResourcesCache 字段一一对应）
+export type ResourceKind = 'containers' | 'images' | 'volumes' | 'networks' | 'composeProjects'
+
 // 选中状态
 export interface Selection {
   hostId: string
@@ -148,6 +151,35 @@ export const useResourceStore = defineStore('resource', () => {
     await loadHostResources(hostId)
   }
 
+  // 按类型刷新主机资源（Docker 事件驱动，只重新拉取受影响的资源类型）
+  async function refreshResources(hostId: string, kinds: ResourceKind[]) {
+    const cache = resourcesCache.value.get(hostId)
+    if (!cache) return
+
+    const hostStore = useHostStore()
+    await Promise.all(
+      kinds.map(async (kind) => {
+        try {
+          if (kind === 'containers') {
+            cache.containers = (await containerApi.list(hostId, true)).data.data || []
+          } else if (kind === 'images') {
+            cache.images = (await imageApi.list(hostId)).data.data || []
+          } else if (kind === 'volumes') {
+            cache.volumes = (await volumeApi.list(hostId)).data.data || []
+          } else if (kind === 'networks') {
+            cache.networks = (await networkApi.list(hostId)).data.data || []
+          } else if (kind === 'composeProjects') {
+            cache.composeProjects = (await composeApi.list(hostId)).data.data || []
+          }
+          hostStore.setHostActive(hostId, true)
+        } catch (error) {
+          console.error(`Failed to refresh ${kind} for host ${hostId}:`, error)
+          hostStore.setHostActive(hostId, false)
+        }
+      })
+    )
+  }
+
   // 清除所有缓存
   function clearAllCache() {
     resourcesCache.value.clear()
@@ -171,6 +203,7 @@ export const useResourceStore = defineStore('resource', () => {
     getHostCache,
     loadHostResources,
     refreshHostResources,
+    refreshResources,
     clearAllCache,
   }
 })

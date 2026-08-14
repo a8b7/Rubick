@@ -56,7 +56,7 @@ import DetailPanel from './DetailPanel.vue'
 const resourceStore = useResourceStore()
 const hostStore = useHostStore()
 
-const activeTab = ref<'detail' | 'logs' | 'terminal'>('detail')
+const activeTab = ref<'detail' | 'stats' | 'logs' | 'terminal'>('detail')
 const refreshing = ref(false)
 
 // 用于强制刷新详情面板

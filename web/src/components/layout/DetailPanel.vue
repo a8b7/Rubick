@@ -9,6 +9,12 @@
         class="overflow-auto"
         @refresh="$emit('refresh')"
       />
+      <ContainerStats
+        v-else-if="tab === 'stats'"
+        :host-id="selection.hostId"
+        :container-id="selection.id"
+        class="flex-1 min-h-0"
+      />
       <ContainerLogs
         v-else-if="tab === 'logs'"
         :host-id="selection.hostId"
@@ -76,6 +82,7 @@
 <script setup lang="ts">
 import type { Selection } from '@/stores'
 import ContainerDetail from '@/components/details/ContainerDetail.vue'
+import ContainerStats from '@/components/details/ContainerStats.vue'
 import ContainerLogs from '@/components/details/ContainerLogs.vue'
 import ContainerTerminal from '@/components/details/ContainerTerminal.vue'
 import ComposeDetail from '@/components/details/ComposeDetail.vue'
@@ -86,7 +93,7 @@ import NetworkDetail from '@/components/details/NetworkDetail.vue'
 import HostDetail from '@/components/details/HostDetail.vue'
 
 defineProps<{
-  tab: 'detail' | 'logs' | 'terminal'
+  tab: 'detail' | 'stats' | 'logs' | 'terminal'
   selection: Selection
 }>()
 

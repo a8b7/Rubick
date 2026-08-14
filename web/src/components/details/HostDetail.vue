@@ -97,6 +97,9 @@
         </CardContent>
       </Card>
 
+      <!-- 磁盘用量（docker system df） -->
+      <HostDiskUsage :host-id="hostId" class="mt-4 block" />
+
       <!-- Docker 信息 -->
       <Card v-if="dockerInfo" class="mt-4 shadow-sm">
         <CardContent>
@@ -105,19 +108,42 @@
             <TableBody>
               <TableRow>
                 <TableCell class="w-32 font-medium">版本</TableCell>
-                <TableCell>{{ dockerInfo.Version }}</TableCell>
+                <TableCell>{{ dockerInfo.version }}</TableCell>
               </TableRow>
-              <TableRow>
+              <TableRow v-if="dockerInfo.api_version">
                 <TableCell class="font-medium">API 版本</TableCell>
-                <TableCell>{{ dockerInfo.ApiVersion }}</TableCell>
+                <TableCell>{{ dockerInfo.api_version }}</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell class="font-medium">操作系统</TableCell>
-                <TableCell>{{ dockerInfo.Os }} {{ dockerInfo.Arch }}</TableCell>
+                <TableCell>{{ dockerInfo.os }} {{ dockerInfo.arch }}</TableCell>
+              </TableRow>
+              <TableRow v-if="dockerInfo.kernel_version">
+                <TableCell class="font-medium">内核版本</TableCell>
+                <TableCell>{{ dockerInfo.kernel_version }}</TableCell>
+              </TableRow>
+              <TableRow v-if="dockerInfo.driver">
+                <TableCell class="font-medium">存储驱动</TableCell>
+                <TableCell>{{ dockerInfo.driver }}</TableCell>
+              </TableRow>
+              <TableRow v-if="dockerInfo.docker_root_dir">
+                <TableCell class="font-medium">数据目录</TableCell>
+                <TableCell class="font-mono text-sm">{{ dockerInfo.docker_root_dir }}</TableCell>
+              </TableRow>
+              <TableRow v-if="dockerInfo.ncpu">
+                <TableCell class="font-medium">CPU / 内存</TableCell>
+                <TableCell>{{ dockerInfo.ncpu }} 核 / {{ formatBytes(dockerInfo.mem_total) }}</TableCell>
               </TableRow>
               <TableRow>
-                <TableCell class="font-medium">内核版本</TableCell>
-                <TableCell>{{ dockerInfo.KernelVersion }}</TableCell>
+                <TableCell class="font-medium">容器</TableCell>
+                <TableCell>
+                  共 {{ dockerInfo.containers }}（运行 {{ dockerInfo.containers_running }} ·
+                  已暂停 {{ dockerInfo.containers_paused }} · 已停止 {{ dockerInfo.containers_stopped }}）
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell class="font-medium">镜像数</TableCell>
+                <TableCell>{{ dockerInfo.images }}</TableCell>
               </TableRow>
             </TableBody>
           </Table>
@@ -137,10 +163,11 @@
 <script setup lang="ts">
 import { ref, onMounted, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import { hostApi, type Host } from '@/api'
+import { hostApi, systemApi, type Host, type DockerEngineInfo } from '@/api'
 import { showToast } from '@/utils/toast'
 import { useHostStore } from '@/stores'
 import Confirm from '@/components/Confirm.vue'
+import HostDiskUsage from '@/components/HostDiskUsage.vue'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableRow, TableCell } from '@/components/ui/table'
@@ -163,14 +190,17 @@ const testing = ref(false)
 const deleting = ref(false)
 const confirmRef = ref<InstanceType<typeof Confirm> | null>(null)
 
-// Docker 信息（如果后端有提供）
-const dockerInfo = ref<{
-  Version?: string
-  ApiVersion?: string
-  Os?: string
-  Arch?: string
-  KernelVersion?: string
-} | null>(null)
+// Docker 引擎信息（/system/info）
+const dockerInfo = ref<DockerEngineInfo | null>(null)
+
+async function loadDockerInfo() {
+  try {
+    const res = await systemApi.info(props.hostId)
+    dockerInfo.value = res.data.data
+  } catch {
+    dockerInfo.value = null
+  }
+}
 
 async function loadHost() {
   loading.value = true
@@ -182,6 +212,7 @@ async function loadHost() {
   } finally {
     loading.value = false
   }
+  loadDockerInfo()
 }
 
 async function handleTest() {
@@ -252,6 +283,17 @@ function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleString()
 }
 
-watch(() => props.hostId, loadHost)
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '-'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`
+}
+
+watch(() => props.hostId, () => {
+  loadHost()
+  dockerInfo.value = null
+})
 onMounted(loadHost)
 </script>

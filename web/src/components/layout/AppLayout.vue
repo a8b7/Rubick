@@ -58,8 +58,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { useHostStore, useResourceStore, type ResourceType } from '@/stores'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useHostStore, useResourceStore, useEventsStore, type ResourceType, type ResourceKind, type DockerEvent } from '@/stores'
 import Toast from '@/components/Toast.vue'
 import Confirm from '@/components/Confirm.vue'
 import HostFormDialog from '@/components/HostFormDialog.vue'
@@ -70,10 +70,12 @@ import RegistryManageDialog from '@/components/RegistryManageDialog.vue'
 import ContainerBatchDialog from '@/components/ContainerBatchDialog.vue'
 import SidebarLeft from '@/components/layout/SidebarLeft.vue'
 import MainPanel from '@/components/layout/MainPanel.vue'
+import { buildWsUrl } from '@/utils/ws'
 import type { Host } from '@/api'
 
 const hostStore = useHostStore()
 const resourceStore = useResourceStore()
+const eventsStore = useEventsStore()
 
 const showHostDialog = ref(false)
 const editingHost = ref<Host | null>(null)
@@ -120,9 +122,115 @@ function handleComposeSaved() {
   }
 }
 
+// ===== Docker 事件流：为已展开的主机维护 WebSocket 连接，事件驱动列表自动刷新 =====
+
+interface EventConn {
+  ws: WebSocket | null
+  reconnectTimer: number | null
+  retries: number
+  stopped: boolean
+}
+
+const eventConns = new Map<string, EventConn>()
+
+function syncEventConnections() {
+  const wanted = new Set(resourceStore.expandedHosts)
+
+  // 关闭不再需要的主机连接
+  for (const [hostId, conn] of eventConns) {
+    if (!wanted.has(hostId)) {
+      conn.stopped = true
+      if (conn.reconnectTimer !== null) clearTimeout(conn.reconnectTimer)
+      conn.ws?.close()
+      eventConns.delete(hostId)
+    }
+  }
+
+  // 为新增的已展开主机建立连接
+  for (const hostId of wanted) {
+    if (!eventConns.has(hostId)) {
+      const conn: EventConn = { ws: null, reconnectTimer: null, retries: 0, stopped: false }
+      eventConns.set(hostId, conn)
+      openEventSocket(hostId, conn)
+    }
+  }
+}
+
+function openEventSocket(hostId: string, conn: EventConn) {
+  if (conn.stopped) return
+  const ws = new WebSocket(buildWsUrl('/ws/events', { host_id: hostId }))
+  conn.ws = ws
+
+  ws.onopen = () => {
+    conn.retries = 0
+    hostStore.setHostActive(hostId, true)
+  }
+  ws.onmessage = (e) => {
+    try {
+      const msg = JSON.parse(e.data)
+      if (msg.type === 'event' && msg.event) {
+        const ev: DockerEvent = { hostId, ...msg.event }
+        eventsStore.push(ev)
+        scheduleEventRefresh(hostId, ev.type)
+      } else if (msg.type === 'error') {
+        hostStore.setHostActive(hostId, false)
+      }
+    } catch {
+      // 忽略无法解析的消息
+    }
+  }
+  ws.onclose = () => {
+    if (conn.stopped) return
+    // 退避重连（3s 起步，上限 15s）
+    const delay = Math.min(3000 * (conn.retries + 1), 15000)
+    conn.retries++
+    conn.reconnectTimer = window.setTimeout(() => {
+      conn.reconnectTimer = null
+      openEventSocket(hostId, conn)
+    }, delay)
+  }
+}
+
+// 事件驱动的资源刷新：按 host+类型 去抖，短时间内的连续事件合并为一次刷新
+const refreshTimers = new Map<string, number>()
+const eventKindMap: Record<string, ResourceKind> = {
+  container: 'containers',
+  image: 'images',
+  volume: 'volumes',
+  network: 'networks',
+}
+
+function scheduleEventRefresh(hostId: string, eventType: string) {
+  const kind = eventKindMap[eventType]
+  if (!kind) return
+  const key = `${hostId}:${kind}`
+  const existing = refreshTimers.get(key)
+  if (existing !== undefined) clearTimeout(existing)
+  refreshTimers.set(key, window.setTimeout(async () => {
+    refreshTimers.delete(key)
+    await resourceStore.refreshResources(hostId, [kind])
+  }, 800))
+}
+
+function stopEventConnections() {
+  for (const [, conn] of eventConns) {
+    conn.stopped = true
+    if (conn.reconnectTimer !== null) clearTimeout(conn.reconnectTimer)
+    conn.ws?.close()
+  }
+  eventConns.clear()
+  for (const [, timer] of refreshTimers) clearTimeout(timer)
+  refreshTimers.clear()
+}
+
+watch(() => [...resourceStore.expandedHosts], () => syncEventConnections())
+
 onMounted(() => {
   hostStore.init()
+  syncEventConnections()
 })
+
+onBeforeUnmount(stopEventConnections)
 </script>
 
 <style>
