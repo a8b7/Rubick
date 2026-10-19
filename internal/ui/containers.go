@@ -2,6 +2,7 @@ package appui
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -247,22 +248,31 @@ func (app *App) containerDetailView(c *ui.Context, r *ui.Route, hostID, id strin
 		app.loadContainerDetail()
 	}
 
+	t := c.Theme()
 	ui.Column(c).Fill().Children(func() {
-		// 头部：名称 + 状态 + 操作（导航走侧栏树，不设返回按钮）
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(14, 20).Children(func() {
+		// IDEA 式头部：状态点 + 名称 + 短ID + 镜像 + compose 项目 | 右侧操作
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(12, 20).Children(func() {
 			name := id
 			if d.info != nil {
+				statusDot(c, stateColor(t, d.info.State))
 				name = d.info.Name
 			}
-			ui.Text(c, name).FontSize(16).Bold().Grow(1).SingleLine()
+			ui.Text(c, name).FontSize(15).Bold().SingleLine()
 			if d.info != nil {
-				statusBadge(c, d.info.State)
+				ui.Text(c, dockerShortID(d.info.ID)).FontSize(12).TextColor(t.TextMuted)
+				ui.Text(c, d.info.Image).FontSize(12).TextColor(t.TextMuted).SingleLine()
+				if proj := d.info.Labels["com.docker.compose.project"]; proj != "" {
+					ui.Text(c, "compose: "+proj).FontSize(12).TextColor(t.Accent)
+				}
+				ui.Spacer(c)
 				if d.info.State == "running" {
-					ui.Button(c, "").Tooltip("停止").OnClick(func() { app.containerAction("stop", id) }).Children(func() {
-						ui.Icon(c, icons.Square)
-					})
 					ui.Button(c, "").Tooltip("重启").OnClick(func() { app.containerAction("restart", id) }).Children(func() {
 						ui.Icon(c, icons.Rotate)
+						ui.Text(c, "重启")
+					})
+					ui.Button(c, "").Tooltip("停止").OnClick(func() { app.containerAction("stop", id) }).Children(func() {
+						ui.Icon(c, icons.Square)
+						ui.Text(c, "停止")
 					})
 				} else {
 					ui.PrimaryButton(c, "").OnClick(func() { app.containerAction("start", id) }).Children(func() {
@@ -270,15 +280,20 @@ func (app *App) containerDetailView(c *ui.Context, r *ui.Route, hostID, id strin
 						ui.Text(c, "启动")
 					})
 				}
+				ui.Button(c, "").OnClick(func() { d.tab = 2 }).Children(func() {
+					ui.Icon(c, icons.Terminal)
+					ui.Text(c, "终端")
+				})
 			}
 		})
 
-		ui.Tabs(c, &d.tab, "基础信息", "日志", "终端", "统计", "文件")
+		// 日志 / 仪表板 / 终端 / 统计 / 文件（默认日志，对齐 IDEA）
+		ui.Tabs(c, &d.tab, "日志", "仪表板", "终端", "统计", "文件")
 		switch d.tab {
 		case 0:
-			app.containerOverview(c)
-		case 1:
 			app.containerLogsView(c)
+		case 1:
+			app.containerDashboardView(c)
 		case 2:
 			app.containerTerminalView(c)
 		case 3:
@@ -289,8 +304,29 @@ func (app *App) containerDetailView(c *ui.Context, r *ui.Route, hostID, id strin
 	})
 }
 
-// containerOverview 概览 tab：基本信息键值列表（可滚动）。
-func (app *App) containerOverview(c *ui.Context) {
+// dashSection 仪表板分区：标题 + 灰底内容块（IDEA 风格）。
+func dashSection(c *ui.Context, title string, rows func()) {
+	t := c.Theme()
+	ui.Column(c).Gap(6).Children(func() {
+		ui.Text(c, title).FontSize(13).Bold()
+		ui.Column(c).Padding(10, 12).Gap(3).Radius(8).Background(t.Surface).Children(rows)
+	})
+}
+
+// dashLine 分区内的键值行（KEY = VALUE 风格；k 为空时只输出值）
+func dashLine(c *ui.Context, k, v string) {
+	t := c.Theme()
+	ui.Row(c).Gap(6).Children(func() {
+		if k != "" {
+			ui.Text(c, k).Font(logFontFamily).FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, "=").Font(logFontFamily).FontSize(12).TextColor(t.TextMuted)
+		}
+		ui.Text(c, v).Font(logFontFamily).FontSize(12).Selectable()
+	})
+}
+
+// containerDashboardView 仪表板 tab：概要/环境变量/端口/卷/网络/标签 分区。
+func (app *App) containerDashboardView(c *ui.Context) {
 	d := &app.detailPage
 	if d.err != "" {
 		errorBanner(c, d.err, app.dockerHint(), app.loadContainerDetail)
@@ -308,32 +344,87 @@ func (app *App) containerOverview(c *ui.Context) {
 	}
 	info := d.info
 	ui.Scroll(c).Grow(1).Padding(8, 20, 20).Children(func() {
-		kvRow(c, "容器 ID", info.ID)
-		kvRow(c, "镜像", info.Image)
-		kvRow(c, "镜像 ID", info.ImageID)
-		kvRow(c, "状态", stateText(info.State)+"（"+info.Status+"）")
-		kvRow(c, "创建时间", formatTime(info.Created))
-		if info.Command != "" {
-			kvRow(c, "命令", info.Command)
-		}
-		if len(info.Env) > 0 {
-			kvRow(c, "环境变量", formatList(info.Env, 8))
-		}
-		if info.HostConfig.NetworkMode != "" {
-			kvRow(c, "网络模式", info.HostConfig.NetworkMode)
-		}
-		for _, n := range info.Networks {
-			kvRow(c, "网络 "+n.Name, n.IPAddress)
-		}
-		if ports := formatPorts(info.Ports); ports != "" {
-			kvRow(c, "端口", ports)
-		}
-		for _, m := range info.Mounts {
-			kvRow(c, "挂载 "+m.Destination, m.Source)
-		}
-		if info.RestartPolicy.Name != "" {
-			kvRow(c, "重启策略", info.RestartPolicy.Name)
-		}
+		ui.Column(c).Gap(18).Children(func() {
+			// 概要
+			dashSection(c, "概要", func() {
+				dashLine(c, "ID", info.ID)
+				dashLine(c, "状态", stateText(info.State)+"（"+info.Status+"）")
+				dashLine(c, "创建时间", formatTime(info.Created))
+				if info.Command != "" {
+					dashLine(c, "命令", info.Command)
+				}
+				if info.RestartPolicy.Name != "" {
+					dashLine(c, "重启策略", info.RestartPolicy.Name)
+				}
+				if info.HostConfig.NetworkMode != "" {
+					dashLine(c, "网络模式", info.HostConfig.NetworkMode)
+				}
+			})
+
+			// 环境变量
+			if len(info.Env) > 0 {
+				dashSection(c, "环境变量", func() {
+					for _, e := range info.Env {
+						kv := strings.SplitN(e, "=", 2)
+						if len(kv) == 2 {
+							dashLine(c, kv[0], kv[1])
+						} else {
+							dashLine(c, "", e)
+						}
+					}
+				})
+			}
+
+			// 端口（0.0.0.0:5433:5432/tcp 形式）
+			if len(info.Ports) > 0 {
+				dashSection(c, "端口", func() {
+					for _, p := range info.Ports {
+						ip := p.IP
+						if ip == "" {
+							ip = "0.0.0.0"
+						}
+						var line string
+						if p.PublicPort > 0 {
+							line = fmt.Sprintf("%s:%d:%d/%s", ip, p.PublicPort, p.PrivatePort, p.Type)
+						} else {
+							line = fmt.Sprintf("%d/%s（未发布）", p.PrivatePort, p.Type)
+						}
+						dashLine(c, "", line)
+					}
+				})
+			}
+
+			// 卷（source : destination 读/写）
+			if len(info.Mounts) > 0 {
+				dashSection(c, "卷", func() {
+					for _, m := range info.Mounts {
+						rw := "读/写"
+						if !m.RW {
+							rw = "只读"
+						}
+						dashLine(c, m.Source+" :", m.Destination+"  "+rw)
+					}
+				})
+			}
+
+			// 网络
+			if len(info.Networks) > 0 {
+				dashSection(c, "网络", func() {
+					for _, n := range info.Networks {
+						dashLine(c, n.Name, n.IPAddress)
+					}
+				})
+			}
+
+			// 标签
+			if len(info.Labels) > 0 {
+				dashSection(c, "标签", func() {
+					for k, v := range info.Labels {
+						dashLine(c, k, v)
+					}
+				})
+			}
+		})
 	})
 }
 

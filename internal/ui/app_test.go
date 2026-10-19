@@ -137,7 +137,7 @@ func TestContainerLogsTab(t *testing.T) {
 	d := &app.detailPage
 	d.hostID, d.id = "h1", "c1"
 	d.info = &docker.ContainerInfo{ID: "c1", Name: "web", State: "running"}
-	d.tab = 1 // 日志
+	d.tab = 0 // 日志（重排后默认首个 tab）
 	appendLogLines(&d.log, []logLine{
 		{text: "server started"},
 		{text: "ERROR conn refused", stderr: true},
