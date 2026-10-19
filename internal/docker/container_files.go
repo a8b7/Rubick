@@ -77,6 +77,9 @@ func parseContainerTar(reader io.Reader, reqPath string) ([]ContainerFile, error
 		rel := strings.TrimPrefix(header.Name, prefix)
 		rel = strings.TrimPrefix(rel, "./")
 		rel = strings.TrimPrefix(rel, "/")
+		// 目录条目名带尾部斜杠（如 "sub/"），必须先剥掉再判断层级，
+		// 否则所有子目录都会被下面的 Contains("/",) 误杀
+		rel = strings.TrimSuffix(rel, "/")
 		// 只保留直接子项
 		if rel == "" || strings.Contains(rel, "/") {
 			return
@@ -85,7 +88,7 @@ func parseContainerTar(reader io.Reader, reqPath string) ([]ContainerFile, error
 			return
 		}
 		seen[rel] = true
-		files = append(files, tarEntryToFile(header, reqPath))
+		files = append(files, tarEntryToFile(header, path.Join(reqPath, rel)))
 	}
 
 	process(second)
@@ -103,8 +106,9 @@ func parseContainerTar(reader io.Reader, reqPath string) ([]ContainerFile, error
 	return files, nil
 }
 
-// tarEntryToFile 将 tar 条目转换为文件信息
-func tarEntryToFile(header *tar.Header, reqPath string) ContainerFile {
+// tarEntryToFile 将 tar 条目转换为文件信息；absPath 为该条目自身的绝对路径
+//（首条目 = 请求路径本身，子项 = 父目录 + 相对名）。
+func tarEntryToFile(header *tar.Header, absPath string) ContainerFile {
 	name := strings.TrimSuffix(header.Name, "/")
 	base := path.Base(name)
 	if base == "." || base == "/" || base == "" {
@@ -112,7 +116,7 @@ func tarEntryToFile(header *tar.Header, reqPath string) ContainerFile {
 	}
 	return ContainerFile{
 		Name:       base,
-		Path:       reqPath,
+		Path:       absPath,
 		IsDir:      header.FileInfo().IsDir(),
 		IsSymlink:  header.Typeflag == tar.TypeSymlink || header.Typeflag == tar.TypeLink,
 		Size:       header.Size,

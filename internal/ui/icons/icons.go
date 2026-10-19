@@ -149,3 +149,9 @@ var chevronRightRaw []byte
 
 // ChevronRight 展开/收起箭头（配合 Rotate 使用）
 var ChevronRight = ui.MustParseSVG(chevronRightRaw)
+
+//go:embed svg/folder.svg
+var folderRaw []byte
+
+// Folder 目录
+var Folder = ui.MustParseSVG(folderRaw)

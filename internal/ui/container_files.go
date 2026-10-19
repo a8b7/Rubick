@@ -91,7 +91,7 @@ func (app *App) containerFilesView(c *ui.Context) {
 		case 0:
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				if file.IsDir {
-					ui.Icon(c, icons.FileText).TextColor(t.Accent)
+					ui.Icon(c, icons.Folder).TextColor(t.Accent)
 				}
 				ui.Text(c, file.Name).SingleLine()
 			}).ContextMenu(func(m *ui.Menu) {
