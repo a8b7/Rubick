@@ -171,3 +171,40 @@ func (s *Service) ContainerStatsStream(ctx context.Context, hostID, id string) (
 	statsCh, errCh := docker.NewContainerService(cli).StatsChannel(ctx, id)
 	return statsCh, errCh, nil
 }
+
+// ContainerFiles 浏览容器内目录（CopyFromContainer tar 解析）。
+func (s *Service) ContainerFiles(ctx context.Context, hostID, id, path string) ([]docker.ContainerFile, error) {
+	cli, err := s.clientFor(ctx, hostID)
+	if err != nil {
+		return nil, err
+	}
+	return docker.NewContainerService(cli).ListFiles(ctx, id, path)
+}
+
+// DownloadContainerFile 下载容器内路径：文件返回内容，目录返回 tar 包。
+func (s *Service) DownloadContainerFile(ctx context.Context, hostID, id, path string) (*docker.ContainerDownload, error) {
+	cli, err := s.clientFor(ctx, hostID)
+	if err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	dl, opErr := docker.NewContainerService(cli).Download(ctx, id, path)
+	s.audit("GET", containerAuditPath+"/"+shortID(id)+"/archive", start, opErr)
+	return dl, opErr
+}
+
+// UploadContainerFiles 上传文件到容器目录（审计埋点）。
+func (s *Service) UploadContainerFiles(ctx context.Context, hostID, id, dstDir string, items []docker.UploadFileItem) error {
+	cli, err := s.clientFor(ctx, hostID)
+	if err != nil {
+		return err
+	}
+	start := time.Now()
+	tarReader, opErr := docker.BuildUploadTar(items)
+	if opErr != nil {
+		return opErr
+	}
+	opErr = docker.NewContainerService(cli).CopyTo(ctx, id, dstDir, tarReader)
+	s.audit("POST", containerAuditPath+"/"+shortID(id)+"/archive", start, opErr)
+	return opErr
+}

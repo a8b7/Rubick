@@ -96,15 +96,21 @@ Rubick.app（纯 Go 二进制 + libghostty-vt 原生库[terminal 插件]，无 W
 | N2-6 | Compose 三页 + 原生目录选择 + YAML 编辑 | **[P]** | 待做（占位页已挂路由） |
 | N2-7 | service 层补齐（image/volume/network/compose/audit）随各页面走 | 随上 | 待做 |
 
-### N3 · 去 Web 对象清理（N2 后，[S]）
+### N3 · 去 Web 对象清理（N2 后，[S]）——✅ 已完成（2026-10-19，按 D8 方案 A 冻结）
 
-- 移除：`api://` scheme、loopback HTTP、websocket 插件、`internal/static` embed、app-info 等壳层遗留
-- 处置 `web/`、`internal/handler`、`cmd/server`：**见决策 D8**
+- 壳层遗留（api:// scheme、loopback HTTP、ws 插件、app-info）已随 N1-1 移除
+- 复核：`cmd/desktop` / `internal/service` / `internal/ui` 对 `internal/handler`、
+  `internal/static`、`web/` 零引用（rg 复核通过）
+- D8 按 §5 默认执行 **方案 A（冻结）**：`web/`、`internal/handler`、`cmd/server`、
+  `internal/static` 保留不维护，作为浏览器部署形态继续可用
 
-### N4 · 打包发布（N3 后，[S]）
+### N4 · 打包发布（N3 后，[S]）——✅ 验证通过（2026-10-19，darwin/arm64）
 
-- `make app`（注意：terminal 插件的原生库 darwin/universal 合并由 mygo 自动处理，需验证）
-- updater 换 `native.Plugin` 版本；图标沿用
+- `go tool mygo build -platform darwin/arm64`：16s 出 Rubick.app（22.7MB）+ DMG（6.9MB），
+  ad-hoc 签名，libghostty-vt.dylib 正确落在 Contents/Resources/，实机启动通过
+- updater 私钥未注入时 mygo 提示「Not signing an update」——**发版前**需设
+  `MYGO_UPDATER_PRIVATE_KEY`（见 docs/publish-updates.md）
+- universal 合并验证见 §7 D10
 
 ### N5 · 回归 + 文档（N4 后）
 
@@ -149,6 +155,7 @@ N3 ─ N4 ─ N5
 | D7 | App 改用纯 Go UI，去除 Web 前端依赖 | ✅ 已确认（2026-10-11） |
 | D8 | Web 对象删除范围（§5 A 冻结 / B 删除） | ⏳ 待确认，默认 A |
 | D9 | N0-2 终端方案结论（R1 降级梯度选择） | ✅ **无需降级，直接用方案①（2026-10-19）**，见下方「D9 结论」 |
+| D10 | universal 打包（R5） | ⏳ arm64 先行可用；universal 合并由后台构建验证中，结论回写此处 |
 
 ### D9 结论：terminal 插件 ↔ docker exec PTY 对接（N0-2，2026-10-19）
 

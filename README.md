@@ -19,7 +19,9 @@
 
 ## 简介
 
-**Rubick** 是一个开源的 Docker 容器管理平台，提供直观的 Web UI 来管理 Docker 主机、容器、镜像、卷、网络和 Docker Compose 项目。支持本地、TCP 和 SSH 多种连接方式，让你能够轻松管理单台或多台 Docker 主机。
+**Rubick** 是一个开源的 Docker 容器管理平台，提供 **macOS 桌面 App**（MyGo native UI，纯 Go 界面、无 WebView）与浏览器 Web UI 两种形态，管理 Docker 主机、容器、镜像、卷、网络和 Docker Compose 项目。支持本地、TCP 和 SSH 多种连接方式，让你能够轻松管理单台或多台 Docker 主机。
+
+> 桌面 App 是当前的主力形态：界面由 `internal/ui`（package appui）以纯 Go 绘制（GPU 渲染），数据经 `internal/service` 直调业务层，不经过 HTTP；浏览器模式（`cmd/server`）保留为远程/多用户部署方案，代码冻结维护。迁移背景与决策见 `docs/plans/2026-10-11-native-ui-migration.md`。
 
 ## 功能特性
 
@@ -61,12 +63,29 @@
 - 服务状态查看
 - 目录浏览和上传功能
 
+### 🖥️ macOS 桌面 App（native UI）
+- 纯 Go 界面（MyGo `package ui`，GPU 绘制），启动即开、内存占用低
+- 容器日志流（虚拟列表、跟随尾部、关键字过滤、stderr/级别着色）
+- 容器交互式终端（libghostty 终端模拟 ↔ docker exec PTY）
+- 容器资源统计（CPU/内存采样折线）
+- 镜像拉取/构建/推送（进度弹窗）、镜像仓库凭据管理
+- 卷 / 网络 / Compose / 审计全量管理
+- 应用菜单集成更新检查（Sparkle 式更新窗口）
+
 ### 🔒 安全特性
 - AES-256-GCM 加密存储敏感信息
 - SSH 密钥和密码认证支持
 - 审计日志记录所有操作
 
 ## 技术栈
+
+### 桌面 App（UI 层）
+| 技术 | 用途 |
+|------|------|
+| MyGo | 桌面框架（窗口 / native UI / 打包 / 自动更新） |
+| package ui | 纯 Go 界面绘制（GPU，无 WebView） |
+| libghostty-vt | 终端模拟（terminal 插件，purego 加载，无 cgo） |
+| Lucide | 内嵌 SVG 图标 |
 
 ### 后端
 | 技术 | 版本 | 用途 |

@@ -33,6 +33,7 @@ type containerDetailState struct {
 	log        logViewState
 	term       termViewState
 	stats      statsViewState
+	files      filesViewState
 }
 
 // containersView 容器列表页
@@ -236,6 +237,7 @@ func (app *App) containerDetailView(c *ui.Context, r *ui.Route, hostID, id strin
 		d.log = logViewState{}
 		d.term = termViewState{}
 		d.stats = statsViewState{}
+		d.files = filesViewState{}
 		app.loadContainerDetail()
 	}
 
@@ -269,7 +271,7 @@ func (app *App) containerDetailView(c *ui.Context, r *ui.Route, hostID, id strin
 			}
 		})
 
-		ui.Tabs(c, &d.tab, "概览", "日志", "终端", "统计")
+		ui.Tabs(c, &d.tab, "概览", "日志", "终端", "统计", "文件")
 		switch d.tab {
 		case 0:
 			app.containerOverview(c)
@@ -279,6 +281,8 @@ func (app *App) containerDetailView(c *ui.Context, r *ui.Route, hostID, id strin
 			app.containerTerminalView(c)
 		case 3:
 			app.containerStatsView(c)
+		case 4:
+			app.containerFilesView(c)
 		}
 	})
 }
