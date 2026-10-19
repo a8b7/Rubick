@@ -74,8 +74,8 @@ func TestSidebarNavigation(t *testing.T) {
 	if got := app.router.Path(); got != "/h/h1/images" {
 		t.Fatalf("router = %s, want /h/h1/images", got)
 	}
-	if !tt.HasText("镜像管理") {
-		t.Fatalf("占位页未渲染, texts=%q", tt.Texts())
+	if !tt.HasText("拉取镜像") {
+		t.Fatalf("镜像页未渲染, texts=%q", tt.Texts())
 	}
 
 	// 容器页路由（容器列表加载依赖 docker， Tester 下失败展示错误条即可）
@@ -143,5 +143,34 @@ func TestContainerLogsTab(t *testing.T) {
 		if !tt.HasText(want) {
 			t.Fatalf("日志页缺少 %q, texts=%q", want, tt.Texts())
 		}
+	}
+}
+
+// TestImagesPage 镜像页渲染：合成镜像列表，验证表格/过滤/工具条可见。
+func TestImagesPage(t *testing.T) {
+	app, _ := newTestApp(t)
+
+	app.imagesPage.hostID = "h1"
+	app.imagesPage.items = []docker.ImageInfo{
+		{ID: "sha256:abc123def456", RepoTags: []string{"nginx:latest", "nginx:1.27"}, Size: 187 * 1024 * 1024, Created: 1700000000},
+		{ID: "sha256:fff000111222", RepoTags: nil, Size: 5 * 1024 * 1024, Created: 1700000000},
+	}
+
+	tt := ui.NewTester(app.View, 1080, 720)
+	app.router.Push("/h/h1/images")
+	tt.Frame()
+
+	for _, want := range []string{"nginx:latest", "<none>:fff000111222", "拉取镜像", "镜像仓库"} {
+		if !tt.HasText(want) {
+			t.Fatalf("镜像页缺少 %q, texts=%q", want, tt.Texts())
+		}
+	}
+
+	// 拉取对话框打开
+	if err := tt.Click("拉取镜像"); err != nil {
+		t.Fatalf("点击拉取: %v", err)
+	}
+	if !app.imagesPage.pullOpen {
+		t.Fatal("拉取对话框未打开")
 	}
 }

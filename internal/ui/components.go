@@ -136,3 +136,11 @@ func formatPorts(bindings []docker.PortBinding) string {
 	}
 	return strings.Join(parts, ", ")
 }
+
+// shortID 取 ID 前 12 位展示（与 docker 短 ID 惯例一致）
+func shortID(id string) string {
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
+}
