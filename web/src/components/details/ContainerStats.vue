@@ -146,7 +146,7 @@ import { Icon } from '@iconify/vue'
 import { containerApi, type Container, type ContainerStats as Stats } from '@/api'
 import { useEventsStore } from '@/stores'
 import SparkLine from '@/components/SparkLine.vue'
-import { buildWsUrl } from '@/utils/ws'
+import { buildWsUrl, createWebSocket } from '@/utils/ws'
 import { Card, CardContent, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
@@ -178,6 +178,8 @@ const rates = ref({ rx: 0, tx: 0, read: 0, write: 0 })
 let prevCounters: { t: number; rx: number; tx: number; read: number; write: number } | null = null
 
 let ws: WebSocket | null = null
+// 连接代数：createWebSocket 为异步，重连/关闭时递增以丢弃滞留的旧连接
+let connectSeq = 0
 let reconnectTimer: number | null = null
 let eventDebounce: number | null = null
 
@@ -247,12 +249,19 @@ function resetStats() {
   netTxHistory.value = []
 }
 
-function connect() {
+async function connect() {
   if (!isRunning.value) return
   closeSocket()
+  const seq = ++connectSeq
 
   const url = buildWsUrl(`/ws/containers/${props.containerId}/stats`, { host_id: props.hostId })
-  ws = new WebSocket(url)
+  const socket = await createWebSocket(url)
+  // 建连期间已重连/关闭：丢弃本次连接，避免旧 socket 悬挂
+  if (seq !== connectSeq) {
+    socket.close()
+    return
+  }
+  ws = socket
   ws.onopen = () => {
     connected.value = true
   }
@@ -286,6 +295,7 @@ function scheduleReconnect() {
 }
 
 function closeSocket() {
+  connectSeq++ // 使在途建连失效
   if (ws) {
     ws.onclose = null
     ws.onmessage = null

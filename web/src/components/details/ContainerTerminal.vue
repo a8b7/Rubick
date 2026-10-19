@@ -74,6 +74,7 @@ import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from
 import { Icon } from '@iconify/vue'
 import { containerApi, type Container } from '@/api'
 import { showToast } from '@/utils/toast'
+import { createWebSocket } from '@/utils/ws'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
@@ -164,7 +165,14 @@ async function connectTerminal() {
     const host = window.location.host
     const wsUrl = `${protocol}//${host}/api/v1/ws/containers/${props.containerId}/exec?host_id=${props.hostId}&exec_id=${execId}`
 
-    ws = new WebSocket(wsUrl)
+    // 连接 WebSocket（createWebSocket 内部处理 App 模式适配，见 utils/ws.ts）
+    ws = await createWebSocket(wsUrl)
+    // 建连期间组件已销毁（disconnect 已清理终端）：丢弃本次连接
+    if (!terminal) {
+      ws.close()
+      ws = null
+      return
+    }
 
     ws.onopen = () => {
       connected.value = true

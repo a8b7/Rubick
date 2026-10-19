@@ -141,9 +141,28 @@ docker run -d \
   rubick:latest
 ```
 
+### macOS 桌面应用
+
+Rubick 也提供原生 macOS 应用（MyGo 壳 + WKWebView，universal 双架构）：
+
+```bash
+# 构建（前端自动构建，输出 build/darwin-universal/Rubick.app 与 DMG）
+make app
+
+# 仅构建本机架构（开发快速验证）
+make app-arm64
+```
+
+- 额外要求：Go 1.27+（App 构建链路）
+- 数据目录：`~/Library/Application Support/Rubick/`（与服务端部署的 `./data` 互不影响）
+- 首次打开的 Gatekeeper 放行步骤、自动更新前提：见 [macOS 安装指南](docs/install-macos.md)
+- 更新签名密钥准备与发版流程：见[更新发布指南](docs/publish-updates.md)
+
 ## 文档
 
 - [部署安装指南](docs/install.md) - 详细的安装和配置说明
+- [macOS 安装指南](docs/install-macos.md) - 桌面应用安装、放行与数据说明
+- [更新发布指南](docs/publish-updates.md) - 桌面应用发版与签名密钥管理
 - [用户使用手册](docs/guide.md) - 完整的功能使用指南
 - [API 接口文档](docs/api.md) - 后端 API 详细文档
 

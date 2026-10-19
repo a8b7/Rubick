@@ -1,0 +1,151 @@
+# Rubick 纯 Go UI 移植方案（MyGo native UI，去除 Web 前端）
+
+> 状态：**执行中** ｜ 创建：2026-10-11 ｜ 分支：`bb/macos-app-thr_a2hdvw47d9`
+> 决策：D7「App 全面改用 MyGo 原生 UI（`package ui`），去除 Vue/Web 前端依赖，全 Go 实现」（2026-10-11 用户确认）
+> 前置文档：[macOS App 迁移计划（MyGo 壳版）](./2026-10-11-macos-app-mygo-migration.md)——其中 M0~M2 成果（Go 1.27、纯 Go SQLite、app 打包、自动更新、生命周期）**全部继续有效并复用**；本方案替换的是其「UI 层」。
+
+---
+
+## 1. 目标与范围
+
+**目标**：Rubick macOS App 的界面用 MyGo native UI（纯 Go、GPU 绘制、无 HTML/JS/WebView）实现，业务逻辑全 Go，彻底移除 Web 技术栈对象。
+
+**范围内**：
+- UI 层：`package ui` 重写全部界面（现有 7 大页面 + 35 个业务组件，业务代码约 7k 行 Vue/TS → Go）
+- 数据通路：`mygo.Bind` / 直接函数调用替代 axios + `api://` scheme + loopback HTTP + WS 插件
+- 移除 Web 对象（见 §5 处置，删除范围待决策 D8）
+
+**范围外（不变）**：
+- `internal/docker`、`internal/repository`、`internal/model`、`internal/crypto`、`internal/config`、`internal/database` 全部复用，零改动或近零改动
+- 打包/签名/自动更新链路（M2 成果），updater 换 native 版插件
+- 服务端浏览器部署模式（`cmd/server`）的处置见 §5-D8
+
+## 2. 目标架构
+
+```
+Rubick.app（纯 Go 二进制 + libghostty-vt 原生库[terminal 插件]，无 WebView）
+└── cmd/desktop/main.go            ← 装配：config → database → docker → service → ui
+    ├── internal/ui/               ← 新增：全部界面（纯 Go）
+    │   ├── app.go                 ← 主窗口 + Sidebar 导航 + 页面路由(state)
+    │   ├── theme/                 ← 主题（亮暗色、间距、字体）
+    │   ├── components/            ← 通用组件（Toast/Confirm/状态徽标/SparkLine/虚拟日志视图…）
+    │   └── pages/                 ← 页面（对应现有 views + details）
+    │       ├── hosts.go  containers.go  container_detail.go
+    │       ├── images.go  volumes.go  networks.go
+    │       ├── compose.go  compose_detail.go  compose_edit.go
+    │       └── audit.go
+    └── internal/service/          ← 新增：薄服务层（UI 唯一数据入口）
+        ├── host.go container.go image.go volume.go network.go compose.go audit.go
+        └── 聚合 internal/docker + internal/repository，内嵌审计埋点
+└── 复用（不动）：internal/docker / repository / model / crypto / config / database
+```
+
+**数据流**：UI 事件 → service（goroutine 调 docker/repository）→ 更新 page state → 触发重绘。
+**流式数据**（日志/终端/stats）：goroutine 读 docker 流 → `ui` 状态/回调增量提交 → 虚拟列表渲染。
+**审计**：现有审计在 HTTP 中间件；App 走 service 层后改为 service 埋点（`repository.CreateAuditLog`），保留审计能力。
+
+## 3. 移植映射表（Vue → Go UI）
+
+| 现有（web/src） | Go UI 对应 | 难度 | 说明 |
+|---|---|---|---|
+| AppLayout/SidebarLeft/HostTree/HostTreeNode | `ui/app.go` Sidebar + 主机树组件 | 中 | 树形导航 + 右键菜单（ui 有 context-menu） |
+| containers/Index + detail(概览/logs/stats/terminal/files) | `pages/containers.go` + `container_detail.go`（Tabs） | **高** | tabs/表格/操作菜单 |
+| LogViewer/StreamLog | 虚拟列表 + 流式增量 + 级别着色 + 搜索过滤 | **高** | 性能关键，N0-3 前置验证 |
+| ContainerTerminal（exec） | **terminal 插件**（libghostty-vt）+ docker exec PTY 对接 | **最高** | N0-2 前置验证，失败则降级（见 §6-R1） |
+| ContainerStats + SparkLine | stats 流 + 简易折线自绘（ui drawing） | 中 | |
+| hosts/Index + HostFormDialog + HostDetail | `pages/hosts.go` + 表单组件 | 中 | 表单校验逻辑照搬 |
+| images/Index + pull/push/build/layers/registry 弹窗 | `pages/images.go` + Dialog | 中 | |
+| volumes/networks（details/Volume/NetworkDetail） | `pages/volumes.go` `networks.go` | 低 | |
+| compose 三页 + ComposeFormDialog + 目录上传 | `pages/compose*.go`；上传改为 **原生目录选择对话框**（反而更简单） | 中 | YAML 编辑降级为等宽纯文本编辑（无高亮，见 §6-R3） |
+| audit（审计查询） | `pages/audit.go`（表格 + 过滤） | 低 | |
+| DirBrowser/DirectoryUpload | 原生 dialog 目录选择 + Go 侧 IO | 低 | |
+| Confirm/Toast/Tooltip | ui dialog/toast | 低 | |
+| DockerStatusOverlay | 启动检测 + 引导层（ui view） | 低 | docker-status 探测逻辑保留（去掉 HTTP，直接调 service） |
+
+## 4. 阶段计划
+
+> 并行标记：**[P]** 可并行 / **[S]** 串行。spike 在独立目录进行，不动主项目。
+
+### N0 · Spike 风险前置（~1 天，全部并行）
+
+| ID | 任务 | 并行 | 通过标准 |
+|----|------|------|---------|
+| N0-1 | ui 基础范式：窗口/view 函数/state 变更触发重绘/Sidebar+Split 布局/Table/Dialog/Toast/主题 | **[P]** | 一个可交互的骨架 demo |
+| N0-2 | **terminal 插件 + docker exec PTY 对接**（最高风险）：`docker exec -it` 流接入 libghostty 终端组件，双向交互（vim/top） | **[P]** | 交互式 shell 可用、resize 生效、断开不崩 |
+| N0-3 | 虚拟列表流式日志：docker logs 流（10k 行压测）增量渲染 + 过滤 | **[P]** | 内存平稳、滚动不卡 |
+| N0-4 | Bind/直调服务层范式 + `internal/docker` 复用验证（列容器/启停） | **[P]** | service 直调可用 |
+| N0-5 | 结论评审：N0-2 若失败 → 降级方案决策（§6-R1） | [S] | 结论写入 §7 |
+
+### N1 · 应用骨架（~1 天，串行为主）
+
+| ID | 任务 | 并行 | 说明 |
+|----|------|------|------|
+| N1-1 | `cmd/desktop` 改造：去 webview/loopback/api-scheme/ws 插件，装配 native UI 窗口 | [S] | 生命周期（单实例/关窗隐藏/优雅退出）保留 |
+| N1-2 | `internal/service` 层：host/container 部分先行 + 审计埋点 | **[P]**（与 N1-3） | UI 唯一数据入口 |
+| N1-3 | app shell：Sidebar 导航 + 页面路由 + Toast/Confirm 基建 + 主题（亮暗） | **[P]**（与 N1-2） | N0-1 范式落地 |
+
+### N2 · 页面移植（N1 后，四线并行）
+
+| ID | 任务 | 并行 | 对应映射 |
+|----|------|------|---------|
+| N2-1 | 主机管理页 + 表单 + 连接测试 + 主机树接入 shell | **[P]** | hosts |
+| N2-2 | 容器列表 + 详情（概览/日志/inspect） | **[P]** | containers |
+| N2-3 | exec 终端 + stats 流（依赖 N0-2/3 结论） | **[P]** | terminal/stats |
+| N2-4 | 镜像页（pull/push/build/layers/registry） | **[P]** | images |
+| N2-5 | 卷 + 网络 + 审计页 | **[P]** | volumes/networks/audit |
+| N2-6 | Compose 三页 + 原生目录选择 + YAML 编辑 | **[P]** | compose |
+| N2-7 | service 层补齐（image/volume/network/compose/audit）随各页面走 | 随上 | |
+
+### N3 · 去 Web 对象清理（N2 后，[S]）
+
+- 移除：`api://` scheme、loopback HTTP、websocket 插件、`internal/static` embed、app-info 等壳层遗留
+- 处置 `web/`、`internal/handler`、`cmd/server`：**见决策 D8**
+
+### N4 · 打包发布（N3 后，[S]）
+
+- `make app`（注意：terminal 插件的原生库 darwin/universal 合并由 mygo 自动处理，需验证）
+- updater 换 `native.Plugin` 版本；图标沿用
+
+### N5 · 回归 + 文档（N4 后）
+
+- 功能对照回归（以 §3 映射表为清单）；README/迁移文档收尾
+
+### 并行度总览
+
+```
+N0: [N0-1 | N0-2 | N0-3 | N0-4] ─ N0-5
+N1: N1-1 ─ [N1-2 | N1-3]
+N2: [N2-1 | N2-2 | N2-3 | N2-4 | N2-5 | N2-6]（文件域分页面隔离）
+N3 ─ N4 ─ N5
+```
+
+## 5. Web 对象处置（决策 D8，待确认）
+
+| 对象 | 选项 A（推荐）：冻结 | 选项 B：彻底删除 |
+|---|---|---|
+| `web/`（Vue 工程） | 保留目录，不再维护 | `git rm` |
+| `internal/handler`（Gin API） | 保留（cmd/server 依赖） | 删除（含审计中间件，审计已移 service） |
+| `cmd/server`（浏览器模式入口） | 保留，继续可用 | 删除 |
+| `internal/static`（前端 embed） | 保留 | 删除 |
+| App 依赖关系 | App 不 import 以上任何包 | 无 |
+
+> A 的理由：浏览器部署是多主机/远程场景的现成方案，删除不可逆；保留零成本（App 不引用）。B 的理由：架构最纯。**默认按 A 执行，你说删就删。**
+
+## 6. 风险与缓解
+
+| # | 风险 | 应对 |
+|---|------|------|
+| R1 | **terminal 插件与 docker exec 对接失败**（PTY 流/resize/多路复用） | N0-2 前置；降级梯度：①libghostty 对接 ②ui 内自绘简化终端（ANSI→styled text，非交互→行式交互）③一期砍终端，详情页提供「复制 exec 命令」 |
+| R2 | 虚拟列表流式日志性能不达标 | N0-3 前置；降级：分页加载 + 「跟随尾部」模式 |
+| R3 | YAML/代码编辑无高亮 | 一期等宽纯文本 + 校验反馈（compose config 校验报错定位）；不阻塞 |
+| R4 | state→重绘范式在大表单/复杂页面的心智负担 | N0-1 验证；页面内部 state 封装（每页一个 state struct + view），必要时引入轻量 store |
+| R5 | terminal 原生库影响 universal 构建/签名 | N4 验证 `darwin/universal`（mygo 官方支持原生库合并 + 自动签名），失败则 darwin/arm64 先行 |
+| R6 | MyGo v0.3.x API 变动 | 沿用上期结论：锁版本、壳薄。UI 层风险高于壳层，spike 即是探路 |
+
+## 7. 决策记录
+
+| # | 决策 | 状态 |
+|---|------|------|
+| D7 | App 改用纯 Go UI，去除 Web 前端依赖 | ✅ 已确认（2026-10-11） |
+| D8 | Web 对象删除范围（§5 A 冻结 / B 删除） | ⏳ 待确认，默认 A |
+| D9 | N0-2 终端方案结论（R1 降级梯度选择） | ⏳ spike 后定 |

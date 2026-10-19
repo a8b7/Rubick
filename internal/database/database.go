@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"gorm.io/driver/sqlite"
+	"github.com/glebarez/sqlite" // 纯 Go SQLite 驱动（modernc.org/sqlite），替代 CGO 实现以支持 CGO_ENABLED=0
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 

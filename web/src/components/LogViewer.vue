@@ -68,6 +68,7 @@ import { Icon } from '@iconify/vue'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
+import { createWebSocket } from '@/utils/ws'
 
 interface LogLine {
   content: string
@@ -102,6 +103,8 @@ const lineCount = computed(() => logs.value.length)
 let ws: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let pendingLogs: LogLine[] = []
+// 连接代数：createWebSocket 为异步，重连/销毁时递增以丢弃滞留的旧连接
+let connectGen = 0
 
 const connectionStatusText = computed(() => {
   switch (connectionStatus.value) {
@@ -114,8 +117,9 @@ const connectionStatusText = computed(() => {
   }
 })
 
-function connect() {
+async function connect() {
   if (!props.wsUrl) return
+  const gen = ++connectGen
 
   connectionStatus.value = 'connecting'
   emit('status-change', 'connecting')
@@ -126,7 +130,13 @@ function connect() {
   wsUrl = `${wsUrl}${separator}tail=${tailLines.value}`
 
   try {
-    ws = new WebSocket(wsUrl)
+    ws = await createWebSocket(wsUrl)
+    // 建连期间发生重连/断开：丢弃本次连接，避免旧 socket 悬挂
+    if (gen !== connectGen) {
+      ws.close()
+      ws = null
+      return
+    }
 
     ws.onopen = () => {
       connectionStatus.value = 'connected'
@@ -207,6 +217,7 @@ function connect() {
 }
 
 function disconnect() {
+  connectGen++ // 使在途建连失效
   if (ws) {
     ws.close()
     ws = null

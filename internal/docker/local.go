@@ -3,7 +3,6 @@ package docker
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/docker/docker/client"
 )
@@ -24,44 +23,17 @@ func (c *LocalConnection) Connect(ctx context.Context) (*client.Client, error) {
 		return c.client, nil
 	}
 
-	// 先创建临时 client 用于版本协商
-	tempCli, err := client.NewClientWithOpts(client.FromEnv)
-	if err != nil {
-		return nil, fmt.Errorf("创建临时本地 Docker 客户端失败: %w", err)
-	}
-
-	// 协商 API 版本
-	apiVersion := c.negotiateAPIVersion(tempCli)
-	tempCli.Close()
-
-	// 使用协商后的版本创建正式 client
-	cli, err := client.NewClientWithOpts(
-		client.FromEnv,
-		client.WithVersion(apiVersion),
-	)
+	// 复用有序探测逻辑：$DOCKER_HOST 保持原有 FromEnv 行为；
+	// 否则逐个候选 socket Ping（存在且可连者优先），兼容 macOS
+	// Docker Desktop 新版路径与残留死 socket 的回落场景；
+	// 非 mac 平台候选命中默认路径，行为不变
+	cli, _, err := dialLocalClient(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("创建本地 Docker 客户端失败: %w", err)
 	}
 
 	c.client = cli
 	return c.client, nil
-}
-
-// negotiateAPIVersion 获取 Docker 服务器的 API 版本
-func (c *LocalConnection) negotiateAPIVersion(cli *client.Client) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	ping, err := cli.Ping(ctx)
-	if err != nil {
-		return "1.45"
-	}
-
-	if ping.APIVersion != "" {
-		return ping.APIVersion
-	}
-
-	return "1.45"
 }
 
 // Close 关闭连接

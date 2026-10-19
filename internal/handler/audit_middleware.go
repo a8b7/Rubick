@@ -28,9 +28,22 @@ func (w *responseWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
+// auditExcludedPaths 免审计路径：健康检查，以及会被 App 前端轮询的
+// Docker 状态探测（记录审计日志只会产生噪音）
+var auditExcludedPaths = map[string]bool{
+	"/api/v1/health":        true,
+	"/api/v1/docker-status": true,
+}
+
 // AuditMiddleware 审计日志中间件
 func AuditMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// 免审计路径直接放行，不做任何记录
+		if auditExcludedPaths[c.Request.URL.Path] {
+			c.Next()
+			return
+		}
+
 		// 记录开始时间
 		startTime := time.Now()
 
@@ -54,23 +67,20 @@ func AuditMiddleware() gin.HandlerFunc {
 		// 记录审计日志
 		latency := time.Since(startTime).Milliseconds()
 
-		// 只记录非健康检查的请求
-		if c.Request.URL.Path != "/api/v1/health" {
-			auditLog := &model.AuditLog{
-				Method:    c.Request.Method,
-				Path:      c.Request.URL.Path,
-				Status:    writer.status,
-				IP:        c.ClientIP(),
-				UserAgent: c.Request.UserAgent(),
-				Latency:   latency,
-				Message:   getStatusMessage(writer.status),
-			}
-
-			// 异步写入日志，避免影响请求性能
-			go func() {
-				repository.CreateAuditLog(auditLog)
-			}()
+		auditLog := &model.AuditLog{
+			Method:    c.Request.Method,
+			Path:      c.Request.URL.Path,
+			Status:    writer.status,
+			IP:        c.ClientIP(),
+			UserAgent: c.Request.UserAgent(),
+			Latency:   latency,
+			Message:   getStatusMessage(writer.status),
 		}
+
+		// 异步写入日志，避免影响请求性能
+		go func() {
+			repository.CreateAuditLog(auditLog)
+		}()
 
 		_ = requestBody // 避免未使用警告
 	}

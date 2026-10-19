@@ -37,6 +37,9 @@ func (r *Router) Setup() *gin.Engine {
 			})
 		})
 
+		// Docker 服务状态探测（App 模式兑底引导，免审计，见 audit_middleware.go）
+		api.GET("/docker-status", GetDockerStatus)
+
 		// 审计日志路由
 		api.GET("/audit/logs", ListAuditLogs)
 

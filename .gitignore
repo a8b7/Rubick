@@ -70,3 +70,9 @@ e2e-*.js
 e2e-*.sh
 e2e-*.png
 gui-test-screenshots/
+
+# MyGo (macOS app) tooling artifacts
+.mygo/
+build/
+mygo.ts
+pid

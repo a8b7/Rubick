@@ -54,6 +54,9 @@
 
     <!-- 确认对话框 -->
     <Confirm />
+
+    <!-- Docker 服务不可用引导层（仅 App 模式且检测失败时渲染） -->
+    <DockerStatusOverlay />
   </div>
 </template>
 
@@ -62,6 +65,7 @@ import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useHostStore, useResourceStore, useEventsStore, type ResourceType, type ResourceKind, type DockerEvent } from '@/stores'
 import Toast from '@/components/Toast.vue'
 import Confirm from '@/components/Confirm.vue'
+import DockerStatusOverlay from '@/components/DockerStatusOverlay.vue'
 import HostFormDialog from '@/components/HostFormDialog.vue'
 import ComposeFormDialog from '@/components/ComposeFormDialog.vue'
 import ImagePullDialog from '@/components/ImagePullDialog.vue'
@@ -70,7 +74,7 @@ import RegistryManageDialog from '@/components/RegistryManageDialog.vue'
 import ContainerBatchDialog from '@/components/ContainerBatchDialog.vue'
 import SidebarLeft from '@/components/layout/SidebarLeft.vue'
 import MainPanel from '@/components/layout/MainPanel.vue'
-import { buildWsUrl } from '@/utils/ws'
+import { buildWsUrl, createWebSocket } from '@/utils/ws'
 import type { Host } from '@/api'
 
 const hostStore = useHostStore()
@@ -156,9 +160,14 @@ function syncEventConnections() {
   }
 }
 
-function openEventSocket(hostId: string, conn: EventConn) {
+async function openEventSocket(hostId: string, conn: EventConn) {
   if (conn.stopped) return
-  const ws = new WebSocket(buildWsUrl('/ws/events', { host_id: hostId }))
+  const ws = await createWebSocket(buildWsUrl('/ws/events', { host_id: hostId }))
+  // 建连期间该主机连接已被要求停止：丢弃本次连接，避免旧 socket 悬挂
+  if (conn.stopped) {
+    ws.close()
+    return
+  }
   conn.ws = ws
 
   ws.onopen = () => {
