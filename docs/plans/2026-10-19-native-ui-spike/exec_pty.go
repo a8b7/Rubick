@@ -8,8 +8,8 @@ package spike
 import (
 	"context"
 
-	containerTypes "github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types"
+	containerTypes "github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
 )
 
