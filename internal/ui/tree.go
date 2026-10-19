@@ -3,6 +3,7 @@ package appui
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
@@ -29,6 +30,7 @@ type treeKind int
 const (
 	treeHost treeKind = iota
 	treeGroup
+	treeSub // compose 项目子分组（容器组内）
 	treeItem
 )
 
@@ -113,12 +115,44 @@ func (app *App) hostTreeRows() []treeRow {
 			}
 			switch g.typ {
 			case "container":
-				for _, ct := range cache.container {
+				// 按 compose 项目分组（label com.docker.compose.project），对齐 web
+				groups, standalone := containerComposeGroups(cache.container)
+				for _, grp := range groups {
+					subKey := h.ID + ":csub:" + grp.name
 					rows = append(rows, treeRow{
-						kind: treeItem, depth: 2, hostID: h.ID, resType: "container",
-						id: ct.ID, name: ct.Name, state: ct.State,
-						key: "i:" + h.ID + ":container:" + ct.ID,
+						kind: treeSub, depth: 2, hostID: h.ID, resType: "container",
+						name: grp.name, sub: fmt.Sprint(len(grp.containers)),
+						state: composeSubState(grp.containers),
+						key:   "s:" + subKey,
 					})
+					if !app.expandedCompose[subKey] {
+						continue
+					}
+					for _, ct := range grp.containers {
+						rows = append(rows, treeRow{
+							kind: treeItem, depth: 3, hostID: h.ID, resType: "container",
+							id: ct.ID, name: ct.Name, state: ct.State,
+							key: "i:" + h.ID + ":container:" + ct.ID,
+						})
+					}
+				}
+				if len(standalone) > 0 {
+					subKey := h.ID + ":csub:__standalone__"
+					rows = append(rows, treeRow{
+						kind: treeSub, depth: 2, hostID: h.ID, resType: "container",
+						name: "独立容器", sub: fmt.Sprint(len(standalone)),
+						state: composeSubState(standalone),
+						key:   "s:" + subKey,
+					})
+					if app.expandedCompose[subKey] {
+						for _, ct := range standalone {
+							rows = append(rows, treeRow{
+								kind: treeItem, depth: 3, hostID: h.ID, resType: "container",
+								id: ct.ID, name: ct.Name, state: ct.State,
+								key: "i:" + h.ID + ":container:" + ct.ID,
+							})
+						}
+					}
 				}
 			case "image":
 				for _, im := range cache.image {
@@ -203,6 +237,8 @@ func (app *App) treeRowView(c *ui.Context, row treeRow) {
 				app.treeHostRow(c, row, t)
 			case treeGroup:
 				app.treeGroupRow(c, row, t)
+			case treeSub:
+				app.treeSubRow(c, row, t)
 			case treeItem:
 				app.treeItemRow(c, row, t)
 			}
@@ -245,6 +281,8 @@ func (app *App) treeRowView(c *ui.Context, row treeRow) {
 				app.router.Push("/h/" + row.hostID + "/" + row.resType + "s")
 			}
 		})
+	case treeSub:
+		el.OnClick(func() { app.toggleTreeSub(strings.TrimPrefix(row.key, "s:")) })
 	case treeItem:
 		r := row
 		el.OnClick(func() { app.selectTree(r) })
@@ -309,6 +347,18 @@ func (app *App) treeGroupRow(c *ui.Context, row treeRow, t *ui.Theme) {
 	ui.Text(c, row.sub).FontSize(11).TextColor(color)
 }
 
+// treeSubRow compose 子分组行内容：chevron + 运行状态点 + 项目名 + 数量
+func (app *App) treeSubRow(c *ui.Context, row treeRow, t *ui.Theme) {
+	expanded := app.expandedCompose[strings.TrimPrefix(row.key, "s:")]
+	chev := ui.Icon(c, icons.ChevronRight).TextColor(t.TextMuted)
+	if expanded {
+		chev.Rotate(90)
+	}
+	statusDot(c, stateColor(t, normalizeTreeState(row.state)))
+	ui.Text(c, row.name).Grow(1).SingleLine()
+	ui.Text(c, row.sub).FontSize(11).TextColor(t.TextMuted)
+}
+
 // treeItemRow 资源条目行内容：状态点 + 名称（+ 副标题）
 func (app *App) treeItemRow(c *ui.Context, row treeRow, t *ui.Theme) {
 	switch row.resType {
@@ -336,6 +386,58 @@ func normalizeTreeState(status string) string {
 	default:
 		return "exited"
 	}
+}
+
+// composeSubGroup 一个 compose 项目的容器集合
+type composeSubGroup struct {
+	name       string
+	containers []docker.ContainerInfo
+}
+
+// containerComposeGroups 按 com.docker.compose.project 标签分组；
+// 返回按项目名排序的分组与不属于任何项目的独立容器。
+func containerComposeGroups(containers []docker.ContainerInfo) ([]composeSubGroup, []docker.ContainerInfo) {
+	index := map[string]int{}
+	groups := []composeSubGroup{}
+	standalone := []docker.ContainerInfo{}
+	for _, ct := range containers {
+		proj := ct.Labels["com.docker.compose.project"]
+		if proj == "" {
+			standalone = append(standalone, ct)
+			continue
+		}
+		if i, ok := index[proj]; ok {
+			groups[i].containers = append(groups[i].containers, ct)
+			continue
+		}
+		index[proj] = len(groups)
+		groups = append(groups, composeSubGroup{name: proj, containers: []docker.ContainerInfo{ct}})
+	}
+	// 与 web 一致：按项目名排序
+	for i := 1; i < len(groups); i++ {
+		for j := i; j > 0 && groups[j].name < groups[j-1].name; j-- {
+			groups[j], groups[j-1] = groups[j-1], groups[j]
+		}
+	}
+	return groups, standalone
+}
+
+// composeSubState 子分组行状态点：有运行中容器为 running（绿），否则 exited
+func composeSubState(containers []docker.ContainerInfo) string {
+	for _, ct := range containers {
+		if ct.State == "running" {
+			return "running"
+		}
+	}
+	return "exited"
+}
+
+// toggleTreeSub 展开/收起 compose 子分组。
+func (app *App) toggleTreeSub(subKey string) {
+	if app.expandedCompose == nil {
+		app.expandedCompose = map[string]bool{}
+	}
+	app.expandedCompose[subKey] = !app.expandedCompose[subKey]
 }
 
 // toggleTreeHost 展开/收起主机（懒加载资源缓存）。

@@ -35,12 +35,13 @@ type App struct {
 	routed bool
 
 	// 侧栏资源树：展开状态 / 每主机资源缓存 / 选中标识 / 列表状态
-	expandedHosts  map[string]bool
-	expandedGroups map[string]bool
-	treeCache      map[string]*hostTreeCache
-	treeSelected   string
-	treeList       ui.ListState
-	treeRows       []treeRow
+	expandedHosts   map[string]bool
+	expandedGroups  map[string]bool
+	expandedCompose map[string]bool
+	treeCache       map[string]*hostTreeCache
+	treeSelected    string
+	treeList        ui.ListState
+	treeRows        []treeRow
 
 	// 本地 Docker daemon 探测结果（页面顶部提示用）
 	docker service.DockerStatus
@@ -66,11 +67,12 @@ type App struct {
 // 默认主机的容器页（routeInitial），失败则落到主机管理页。
 func New(svc *service.Service) *App {
 	return &App{
-		svc:            svc,
-		router:         ui.NewRouter("/"),
-		expandedHosts:  map[string]bool{},
-		expandedGroups: map[string]bool{},
-		treeCache:      map[string]*hostTreeCache{},
+		svc:             svc,
+		router:          ui.NewRouter("/"),
+		expandedHosts:   map[string]bool{},
+		expandedGroups:  map[string]bool{},
+		expandedCompose: map[string]bool{},
+		treeCache:       map[string]*hostTreeCache{},
 	}
 }
 

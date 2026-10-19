@@ -248,12 +248,8 @@ func (app *App) containerDetailView(c *ui.Context, r *ui.Route, hostID, id strin
 	}
 
 	ui.Column(c).Fill().Children(func() {
-		// 头部：返回 + 名称 + 状态 + 操作
+		// 头部：名称 + 状态 + 操作（导航走侧栏树，不设返回按钮）
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(14, 20).Children(func() {
-			ui.Button(c, "").OnClick(func() { app.router.Back() }).Children(func() {
-				ui.Icon(c, icons.ArrowLeft)
-				ui.Text(c, "返回")
-			})
 			name := id
 			if d.info != nil {
 				name = d.info.Name

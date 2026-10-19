@@ -467,10 +467,6 @@ func (app *App) composeDetailView(c *ui.Context, r *ui.Route, hostID, id string)
 	t := c.Theme()
 	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(14, 20).Children(func() {
-			ui.Button(c, "").OnClick(func() { app.router.Back() }).Children(func() {
-				ui.Icon(c, icons.ArrowLeft)
-				ui.Text(c, "返回")
-			})
 			name := id
 			if d.proj != nil {
 				name = d.proj.Name

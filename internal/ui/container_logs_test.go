@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"rubick/internal/docker"
 )
 
 // makeLines 生成带文本的行（seq 未分配，由 appendLogLines 分配）
@@ -143,5 +145,36 @@ func TestLogTextColor(t *testing.T) {
 		if got := logTextColor(th, &c.line); got != c.want {
 			t.Fatalf("case %d: 颜色不符", i)
 		}
+	}
+}
+
+// TestContainerComposeGroups 容器按 compose 项目分组（对齐 web 逻辑）。
+func TestContainerComposeGroups(t *testing.T) {
+	containers := []docker.ContainerInfo{
+		{Name: "web-1", State: "running", Labels: map[string]string{"com.docker.compose.project": "myapp"}},
+		{Name: "standalone", State: "exited"},
+		{Name: "db-1", State: "running", Labels: map[string]string{"com.docker.compose.project": "myapp"}},
+		{Name: "api-1", State: "exited", Labels: map[string]string{"com.docker.compose.project": "api"}},
+	}
+	groups, standalone := containerComposeGroups(containers)
+
+	if len(groups) != 2 {
+		t.Fatalf("分组数 = %d, want 2", len(groups))
+	}
+	// 按项目名排序：api 在前
+	if groups[0].name != "api" || len(groups[0].containers) != 1 {
+		t.Fatalf("第一组应为 api(1): %+v", groups[0])
+	}
+	if groups[1].name != "myapp" || len(groups[1].containers) != 2 {
+		t.Fatalf("第二组应为 myapp(2): %+v", groups[1])
+	}
+	if composeSubState(groups[1].containers) != "running" {
+		t.Fatal("myapp 组有运行容器，状态应为 running")
+	}
+	if len(standalone) != 1 || standalone[0].Name != "standalone" {
+		t.Fatalf("独立容器不符: %+v", standalone)
+	}
+	if composeSubState(standalone) != "exited" {
+		t.Fatal("独立容器无运行实例，状态应为 exited")
 	}
 }
