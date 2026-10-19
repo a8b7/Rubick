@@ -49,6 +49,9 @@ type App struct {
 	detailPage     containerDetailState
 	imagesPage     imagesPageState
 	imageDetail    imageDetailState
+	volumesPage    volumesPageState
+	networksPage   networksPageState
+	auditPage      auditPageState
 }
 
 // New 创建应用状态。router 初始路径为 "/"，主机加载完成后路由到
@@ -121,13 +124,16 @@ func (app *App) route(c *ui.Context, r *ui.Route) {
 		r.Title("镜像详情")
 		app.imageDetailView(c, r, r.Param("host"), r.Param("id"))
 	case r.Match("/h/{host}/volumes"):
-		app.placeholderView(c, r, icons.Database, "卷管理", "N2-5")
+		r.Title("卷")
+		app.volumesView(c, r, r.Param("host"))
 	case r.Match("/h/{host}/networks"):
-		app.placeholderView(c, r, icons.Network, "网络管理", "N2-5")
+		r.Title("网络")
+		app.networksView(c, r, r.Param("host"))
+	case r.Match("/h/{host}/audit"):
+		r.Title("审计日志")
+		app.auditView(c, r, r.Param("host"))
 	case r.Match("/h/{host}/compose"):
 		app.placeholderView(c, r, icons.Layers, "Compose 项目", "N2-6")
-	case r.Match("/h/{host}/audit"):
-		app.placeholderView(c, r, icons.ScrollText, "审计日志", "N2-5")
 	default:
 		app.launchView(c, r)
 	}

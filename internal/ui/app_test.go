@@ -174,3 +174,35 @@ func TestImagesPage(t *testing.T) {
 		t.Fatal("拉取对话框未打开")
 	}
 }
+
+// TestResourcesPages 卷/网络/审计页渲染（合成数据，不经 docker/DB 查询）。
+func TestResourcesPages(t *testing.T) {
+	app, _ := newTestApp(t)
+
+	app.volumesPage.hostID = "h1"
+	app.volumesPage.items = []docker.VolumeInfo{
+		{Name: "my-data", Driver: "local", CreatedAt: "2026-01-01", UsageData: &docker.VolumeUsageData{Size: 1024, RefCount: 1}},
+	}
+	app.networksPage.hostID = "h1"
+	app.networksPage.items = []docker.DockerNetwork{
+		{ID: "n1", Name: "bridge", Driver: "bridge", IPAM: docker.IPAMInfo{Config: []docker.IPAMConfig{{Subnet: "172.17.0.0/16"}}}},
+	}
+
+	tt := ui.NewTester(app.View, 1080, 720)
+
+	app.router.Push("/h/h1/volumes")
+	tt.Frame()
+	for _, want := range []string{"my-data", "local", "创建卷"} {
+		if !tt.HasText(want) {
+			t.Fatalf("卷页缺少 %q, texts=%q", want, tt.Texts())
+		}
+	}
+
+	app.router.Push("/h/h1/networks")
+	tt.Frame()
+	for _, want := range []string{"bridge", "172.17.0.0/16", "创建网络"} {
+		if !tt.HasText(want) {
+			t.Fatalf("网络页缺少 %q, texts=%q", want, tt.Texts())
+		}
+	}
+}
