@@ -119,6 +119,18 @@ func (s *Service) UnpauseContainer(ctx context.Context, hostID, id string) error
 	return opErr
 }
 
+// CreateContainer 创建容器（审计埋点）。
+func (s *Service) CreateContainer(ctx context.Context, hostID string, opts docker.CreateContainerOptions) (containerTypes.CreateResponse, error) {
+	cli, err := s.clientFor(ctx, hostID)
+	if err != nil {
+		return containerTypes.CreateResponse{}, err
+	}
+	start := time.Now()
+	resp, opErr := docker.NewContainerService(cli).Create(ctx, opts)
+	s.audit("POST", containerAuditPath, start, opErr)
+	return resp, opErr
+}
+
 // RenameContainer 重命名容器。
 func (s *Service) RenameContainer(ctx context.Context, hostID, id, newName string) error {
 	cli, err := s.clientFor(ctx, hostID)

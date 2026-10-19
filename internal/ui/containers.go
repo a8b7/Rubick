@@ -2,6 +2,7 @@ package appui
 
 import (
 	"context"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -21,6 +22,7 @@ type containersPageState struct {
 	err     string
 	list    ui.ListState
 	busy    map[string]bool // 操作进行中的容器，防重复触发
+	create  createContainerState
 }
 
 // containerDetailState 容器详情页状态
@@ -111,6 +113,8 @@ func (app *App) containersView(c *ui.Context, r *ui.Route, hostID string) {
 		*p.list.Selected >= 0 && *p.list.Selected < len(p.items) {
 		app.openContainerDetail(p.items[*p.list.Selected].ID)
 	}
+
+	app.createContainerDialog(c)
 }
 
 // containerRowMenu 容器行右键菜单：启动/停止/重启/暂停/恢复/删除。
@@ -383,4 +387,143 @@ func formatList(items []string, n int) string {
 		out += s
 	}
 	return out
+}
+
+// ---- 创建容器 ----
+
+// createContainerState 创建容器对话框状态
+type createContainerState struct {
+	open    bool
+	name    string
+	image   string
+	ports   string // "8080:80" 每行一个 / 逗号分隔
+	volumes string // "host:container"
+	env     string // "KEY=VALUE"
+	network string
+	restart string
+	err     string
+	saving  bool
+}
+
+// createContainerDialog 创建容器对话框（最小可用集：名称/镜像/端口/卷/环境变量/网络/重启策略）。
+func (app *App) createContainerDialog(c *ui.Context) {
+	p := &app.containersPage
+	if !p.create.open {
+		return
+	}
+	f := &p.create
+	t := c.Theme()
+	ui.Modal(c, &f.open, func() {
+		ui.Column(c).Width(500).Padding(20).Gap(10).Radius(12).
+			Background(t.Background).Border(1, t.Border).Children(func() {
+			ui.Text(c, "创建容器").FontSize(16).Bold()
+			ui.Row(c).Gap(8).Children(func() {
+				formField(c, "名称", func() {
+					ui.TextInput(c, &f.name).AutoFocus().Placeholder("可选")
+				})
+			})
+			formField(c, "镜像", func() {
+				ui.TextInput(c, &f.image).Placeholder("nginx:latest")
+			})
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "端口映射").Width(88).TextColor(t.TextMuted)
+				ui.Text(c, "格式 8080:80，多个用逗号分隔").FontSize(11).TextColor(t.TextMuted)
+			})
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "").Width(88)
+				ui.TextInput(c, &f.ports).Placeholder("8080:80, 443:443").Grow(1)
+			})
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "卷挂载").Width(88).TextColor(t.TextMuted)
+				ui.TextInput(c, &f.volumes).Placeholder("/host/path:/container/path（逗号分隔）").Grow(1)
+			})
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "环境变量").Width(88).TextColor(t.TextMuted)
+				ui.TextInput(c, &f.env).Placeholder("KEY=VALUE（逗号分隔）").Grow(1)
+			})
+			ui.Row(c).Gap(8).Children(func() {
+				formField(c, "网络", func() {
+					ui.TextInput(c, &f.network).Placeholder("可选，默认 bridge")
+				})
+			})
+			formField(c, "重启策略", func() {
+				ui.Select(c, &f.restart, []string{"", "no", "always", "unless-stopped", "on-failure"})
+			})
+			if f.err != "" {
+				ui.Text(c, f.err).TextColor(t.Danger)
+			}
+			ui.Row(c).Gap(8).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
+				ui.Button(c, "取消").OnClick(func() { f.open = false })
+				ui.PrimaryButton(c, "创建").Disabled(f.saving).OnClick(app.submitCreateContainer)
+			})
+		})
+	})
+}
+
+// splitCSV 去空白逗号分隔
+func splitCSV(s string) []string {
+	parts := strings.Split(s, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// submitCreateContainer 校验并创建容器。
+func (app *App) submitCreateContainer() {
+	p := &app.containersPage
+	f := &p.create
+	if f.image == "" {
+		f.err = "请填写镜像"
+		return
+	}
+	if f.saving {
+		return
+	}
+	f.saving = true
+	f.err = ""
+
+	opts := docker.CreateContainerOptions{
+		Name:  f.name,
+		Image: f.image,
+		Ports: map[string]string{},
+	}
+	for _, m := range splitCSV(f.ports) {
+		kv := strings.SplitN(m, ":", 2)
+		if len(kv) == 2 {
+			// 容器端口协议默认 tcp；opts.Ports 的键为 "80/tcp" 形态，值为宿主端口
+			ports := kv[1]
+			if !strings.Contains(ports, "/") {
+				ports += "/tcp"
+			}
+			opts.Ports[ports] = kv[0]
+		}
+	}
+	opts.Volumes = splitCSV(f.volumes)
+	opts.Env = splitCSV(f.env)
+	if f.network != "" {
+		opts.Network = f.network
+	}
+	if f.restart != "" {
+		opts.Restart = f.restart
+	}
+
+	hostID := p.hostID
+	go func() {
+		resp, err := app.svc.CreateContainer(context.Background(), hostID, opts)
+		app.update(func() {
+			f.saving = false
+			if err != nil {
+				f.err = err.Error()
+				return
+			}
+			f.open = false
+			*f = createContainerState{}
+			app.showToast("容器已创建：" + shortID(resp.ID))
+			app.loadContainers()
+		})
+	}()
 }
