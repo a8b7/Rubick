@@ -52,6 +52,9 @@ type App struct {
 	volumesPage    volumesPageState
 	networksPage   networksPageState
 	auditPage      auditPageState
+	composeList    composeListState
+	composeForm    composeFormState
+	composeDetail  composeDetailState
 }
 
 // New 创建应用状态。router 初始路径为 "/"，主机加载完成后路由到
@@ -133,7 +136,10 @@ func (app *App) route(c *ui.Context, r *ui.Route) {
 		r.Title("审计日志")
 		app.auditView(c, r, r.Param("host"))
 	case r.Match("/h/{host}/compose"):
-		app.placeholderView(c, r, icons.Layers, "Compose 项目", "N2-6")
+		r.Title("Compose")
+		app.composeListView(c, r, r.Param("host"))
+	case r.Match("/h/{host}/compose/{rest...}"):
+		app.composeRoutes(c, r, r.Param("host"), r.Param("rest"))
 	default:
 		app.launchView(c, r)
 	}

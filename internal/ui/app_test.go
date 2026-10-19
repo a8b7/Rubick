@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -204,5 +205,44 @@ func TestResourcesPages(t *testing.T) {
 		if !tt.HasText(want) {
 			t.Fatalf("网络页缺少 %q, texts=%q", want, tt.Texts())
 		}
+	}
+}
+
+// TestComposePages Compose 列表/表单/详情渲染（合成项目数据）。
+func TestComposePages(t *testing.T) {
+	app, _ := newTestApp(t)
+
+	app.composeList.hostID = "h1"
+	app.composeList.items = []model.ComposeProject{
+		{ID: "p1", Name: "my-stack", HostID: "h1", SourceType: "content", Content: "services: {}", Status: "running",
+			UpdatedAt: time.Now()},
+	}
+	// 详情页共用同一份数据源（repository 不可用，直接注入 proj）
+	app.composeDetail.hostID = "h1"
+	app.composeDetail.id = "p1"
+	app.composeDetail.proj = &app.composeList.items[0]
+
+	tt := ui.NewTester(app.View, 1080, 720)
+
+	app.router.Push("/h/h1/compose")
+	tt.Frame()
+	for _, want := range []string{"my-stack", "运行中", "新建项目"} {
+		if !tt.HasText(want) {
+			t.Fatalf("Compose 列表缺少 %q, texts=%q", want, tt.Texts())
+		}
+	}
+
+	app.router.Push("/h/h1/compose/p1")
+	tt.Frame()
+	for _, want := range []string{"my-stack", "启动", "刷新状态"} {
+		if !tt.HasText(want) {
+			t.Fatalf("Compose 详情缺少 %q, texts=%q", want, tt.Texts())
+		}
+	}
+
+	app.router.Push("/h/h1/compose/new")
+	tt.Frame()
+	if !tt.HasText("docker-compose.yml 内容") {
+		t.Fatalf("新建表单未渲染, texts=%q", tt.Texts())
 	}
 }

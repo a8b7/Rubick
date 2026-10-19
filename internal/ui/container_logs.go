@@ -259,7 +259,14 @@ func (app *App) pumpLogStream(ctx context.Context, r io.Reader, lg *logViewState
 		close(lines)
 	}()
 
-	// 收集：攒批 → 主线程 appendLogLines
+	app.collectLogLines(ctx, lines, lg, func() {
+		app.update(func() { lg.streaming = false })
+	})
+}
+
+// collectLogLines 收集 goroutine：攒批（logFlushAt 行 / logFlushInterval），
+// 经 update 提交主线程。onEnd 在通道关闭时调用（标记流结束）。
+func (app *App) collectLogLines(ctx context.Context, lines <-chan logLine, lg *logViewState, onEnd func()) {
 	var batch []logLine
 	flush := func() {
 		if len(batch) == 0 {
@@ -276,7 +283,9 @@ func (app *App) pumpLogStream(ctx context.Context, r io.Reader, lg *logViewState
 		case l, ok := <-lines:
 			if !ok {
 				flush()
-				app.update(func() { lg.streaming = false })
+				if onEnd != nil {
+					onEnd()
+				}
 				return
 			}
 			batch = append(batch, l)
@@ -290,4 +299,25 @@ func (app *App) pumpLogStream(ctx context.Context, r io.Reader, lg *logViewState
 			return
 		}
 	}
+}
+
+// pumpTextLogStream 纯文本日志流（无多路复用帧头，如 compose logs）：
+// 单扫描 goroutine + 共享收集器。ctx 取消时收尾退出。
+func (app *App) pumpTextLogStream(ctx context.Context, r io.Reader, lg *logViewState) {
+	lines := make(chan logLine, 1024)
+	go func() {
+		defer close(lines)
+		sc := bufio.NewScanner(r)
+		sc.Buffer(make([]byte, 0, 64*1024), logScanBuf)
+		for sc.Scan() {
+			select {
+			case lines <- logLine{text: sc.Text()}:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	app.collectLogLines(ctx, lines, lg, func() {
+		app.update(func() { lg.streaming = false })
+	})
 }
