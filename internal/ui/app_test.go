@@ -9,6 +9,7 @@ import (
 
 	"rubick/internal/config"
 	"rubick/internal/database"
+	"rubick/internal/docker"
 	"rubick/internal/model"
 	"rubick/internal/service"
 )
@@ -116,5 +117,31 @@ func TestHostFormCreatesHost(t *testing.T) {
 	}
 	if !app.hostsPage.form.saving {
 		t.Fatal("保存应已触发")
+	}
+}
+
+// TestContainerLogsTab 日志 tab 渲染：合成日志行直接入状态，验证虚拟列表
+// 构建不 panic、行内容与行数标签可见（不经 docker，流式路径由实机验证）。
+func TestContainerLogsTab(t *testing.T) {
+	app, _ := newTestApp(t)
+
+	d := &app.detailPage
+	d.hostID, d.id = "h1", "c1"
+	d.info = &docker.ContainerInfo{ID: "c1", Name: "web", State: "running"}
+	d.tab = 1 // 日志
+	appendLogLines(&d.log, []logLine{
+		{text: "server started"},
+		{text: "ERROR conn refused", stderr: true},
+	})
+	d.log.on = true // 跳过自动开流（Tester 下无窗口本就不会开，这里显式表达意图）
+
+	tt := ui.NewTester(app.View, 1080, 720)
+	app.router.Push("/h/h1/containers/c1")
+	tt.Frame()
+
+	for _, want := range []string{"server started", "ERROR conn refused", "2 行"} {
+		if !tt.HasText(want) {
+			t.Fatalf("日志页缺少 %q, texts=%q", want, tt.Texts())
+		}
 	}
 }

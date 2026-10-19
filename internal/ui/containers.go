@@ -30,6 +30,9 @@ type containerDetailState struct {
 	loading    bool
 	err        string
 	tab        int // 概览/日志/终端/统计
+	log        logViewState
+	term       termViewState
+	stats      statsViewState
 }
 
 // containersView 容器列表页
@@ -222,10 +225,17 @@ func (app *App) loadContainers() {
 func (app *App) containerDetailView(c *ui.Context, r *ui.Route, hostID, id string) {
 	d := &app.detailPage
 	if d.hostID != hostID || d.id != id {
+		// 切换容器：停掉旧会话（日志流/终端/统计）并复位
+		app.stopLogStream()
+		app.closeTerminal()
+		app.stopStats()
 		d.hostID, d.id = hostID, id
 		d.info = nil
 		d.err = ""
 		d.loading = false
+		d.log = logViewState{}
+		d.term = termViewState{}
+		d.stats = statsViewState{}
 		app.loadContainerDetail()
 	}
 
@@ -264,11 +274,11 @@ func (app *App) containerDetailView(c *ui.Context, r *ui.Route, hostID, id strin
 		case 0:
 			app.containerOverview(c)
 		case 1:
-			app.containerTabPlaceholder(c, icons.FileText, "日志", "N2-3")
+			app.containerLogsView(c)
 		case 2:
-			app.containerTabPlaceholder(c, icons.Terminal, "终端", "N2-3")
+			app.containerTerminalView(c)
 		case 3:
-			app.containerTabPlaceholder(c, icons.Activity, "统计", "N2-3")
+			app.containerStatsView(c)
 		}
 	})
 }

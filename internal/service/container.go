@@ -38,18 +38,14 @@ func (s *Service) GetContainer(ctx context.Context, hostID, id string) (*docker.
 }
 
 // ContainerLogs 拉取容器日志流（调用方负责 Close）。
-// stderr 合并进 stdout，并剥离 Docker 多路复用帧头（与原 WS 日志通路一致；
-// docker v28 的 LogsOptions 已无 Tty 字段，TTY 容器的原始流也能被透传）。
+// 返回原始多路复用流（Tty=false 时带 8 字节帧头）：桌面 UI 用 stdcopy
+// 分流以保留 stderr 来源（着色）；仅合并不区分来源时可用 docker.DemuxLogs。
 func (s *Service) ContainerLogs(ctx context.Context, hostID, id string, opts containerTypes.LogsOptions) (io.ReadCloser, error) {
 	cli, err := s.clientFor(ctx, hostID)
 	if err != nil {
 		return nil, err
 	}
-	r, err := docker.NewContainerService(cli).Logs(ctx, id, opts)
-	if err != nil {
-		return nil, err
-	}
-	return docker.DemuxLogs(r), nil
+	return docker.NewContainerService(cli).Logs(ctx, id, opts)
 }
 
 // StartContainer 启动容器（审计埋点）。
@@ -146,4 +142,32 @@ func (s *Service) clientFor(ctx context.Context, hostID string) (*client.Client,
 		return nil, fmt.Errorf("获取 Docker 客户端失败: %w", err)
 	}
 	return cli, nil
+}
+
+// ContainerExec 在容器内打开交互式 exec 会话（Tty=true 的原始 PTY 流），
+// 返回的连接供 terminal 插件使用（调用方负责 Close）。
+// 注意 N0-2/D9 结论：terminal 插件连接后会发送终端查询序列，非交互 shell
+// 不响应时会污染行缓冲，UI 侧须在会话建立后先发 ^U（0x15）清行。
+func (s *Service) ContainerExec(ctx context.Context, hostID, id string) (*docker.ExecConn, error) {
+	cli, err := s.clientFor(ctx, hostID)
+	if err != nil {
+		return nil, err
+	}
+	conn, _, err := docker.NewExecConn(ctx, cli, id,
+		[]string{"/bin/sh"},
+		[]string{"TERM=xterm-256color"})
+	if err != nil {
+		return nil, fmt.Errorf("打开终端失败: %w", err)
+	}
+	return conn, nil
+}
+
+// ContainerStatsStream 订阅容器统计流（约每秒一条，ctx 取消时结束）。
+func (s *Service) ContainerStatsStream(ctx context.Context, hostID, id string) (<-chan *docker.ContainerStats, <-chan error, error) {
+	cli, err := s.clientFor(ctx, hostID)
+	if err != nil {
+		return nil, nil, err
+	}
+	statsCh, errCh := docker.NewContainerService(cli).StatsChannel(ctx, id)
+	return statsCh, errCh, nil
 }
