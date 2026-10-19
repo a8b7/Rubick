@@ -71,7 +71,7 @@ Rubick.app（纯 Go 二进制 + libghostty-vt 原生库[terminal 插件]，无 W
 | ID | 任务 | 并行 | 通过标准 |
 |----|------|------|---------|
 | N0-1 | ui 基础范式：窗口/view 函数/state 变更触发重绘/Sidebar+Split 布局/Table/Dialog/Toast/主题 | **[P]** | 一个可交互的骨架 demo |
-| N0-2 | **terminal 插件 + docker exec PTY 对接**（最高风险）：`docker exec -it` 流接入 libghostty 终端组件，双向交互（vim/top） | **[P]** | 交互式 shell 可用、resize 生效、断开不崩 |
+| N0-2 | **terminal 插件 + docker exec PTY 对接**（最高风险）：`docker exec -it` 流接入 libghostty 终端组件，双向交互（vim/top） | **[P]** | ✅ **通过（2026-10-19）**：真实容器端到端验证，结论见 §7 D9；测试在 `docs/plans/2026-10-19-native-ui-spike/`（`-count=5` 稳定） |
 | N0-3 | 虚拟列表流式日志：docker logs 流（10k 行压测）增量渲染 + 过滤 | **[P]** | 内存平稳、滚动不卡 |
 | N0-4 | Bind/直调服务层范式 + `internal/docker` 复用验证（列容器/启停） | **[P]** | service 直调可用 |
 | N0-5 | 结论评审：N0-2 若失败 → 降级方案决策（§6-R1） | [S] | 结论写入 §7 |
@@ -148,4 +148,26 @@ N3 ─ N4 ─ N5
 |---|------|------|
 | D7 | App 改用纯 Go UI，去除 Web 前端依赖 | ✅ 已确认（2026-10-11） |
 | D8 | Web 对象删除范围（§5 A 冻结 / B 删除） | ⏳ 待确认，默认 A |
-| D9 | N0-2 终端方案结论（R1 降级梯度选择） | ⏳ spike 后定 |
+| D9 | N0-2 终端方案结论（R1 降级梯度选择） | ✅ **无需降级，直接用方案①（2026-10-19）**，见下方「D9 结论」 |
+
+### D9 结论：terminal 插件 ↔ docker exec PTY 对接（N0-2，2026-10-19）
+
+**结论：方案①（libghostty 对接）直接可用，无需降级。** 适配器 `ExecConn`
+（`docs/plans/2026-10-19-native-ui-spike/exec_pty.go`）包 `types.HijackedResponse`
+并实现 `Resize(cols, rows int) error`，即满足 `terminal.Options.Conn`；
+ExecAttach 需 `Tty: true`（原始 PTY 流，无 stdcopy 帧头）。
+
+真实容器（postgres:16-alpine / busybox sh）端到端验证：提示符渲染、
+echo 双向交互、view 放大后容器内 `stty size` 与 `term.Size()` 一致、
+Close 后终端 Done 无 panic。测试 `-count=5` 稳定。
+
+**关键发现（N1 实现时必须遵守）**：
+
+1. **Docker 的 `ResizeOptions.Width/Height` 是字符列/行数，不是像素**——
+   直接透传 terminal 给的 cols/rows 即可，实测传像素会导致 pty 行列错误。
+2. **terminal 启动时会向 Conn 写入终端查询序列**（kitty keyboard/DA 等），
+   容器内 shell（如 busybox sh）不响应它们，残留会污染行缓冲——实测
+   ESC 序列解析吞掉了后续输入的前缀。**exec 连接建立后必须先发 `^U`（0x15）
+   清行**，terminal 页封装此逻辑后再接受用户输入。
+3. resize 传播（view→terminal→Conn→docker→pty）是异步链，测试与 UI
+   交互都不应假设它同步完成。
