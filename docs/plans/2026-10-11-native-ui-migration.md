@@ -70,31 +70,31 @@ Rubick.app（纯 Go 二进制 + libghostty-vt 原生库[terminal 插件]，无 W
 
 | ID | 任务 | 并行 | 通过标准 |
 |----|------|------|---------|
-| N0-1 | ui 基础范式：窗口/view 函数/state 变更触发重绘/Sidebar+Split 布局/Table/Dialog/Toast/主题 | **[P]** | 一个可交互的骨架 demo |
+| N0-1 | ui 基础范式：窗口/view 函数/state 变更触发重绘/Sidebar+Split 布局/Table/Dialog/Toast/主题 | **[P]** | ✅ **达成（2026-10-19，随 N1 落地验证）**：范式落在 `internal/ui` 骨架（Sidebar+Router+Table+Modal+AlertDialog+Toast+亮暗主题），实机运行通过；另配 `ui.NewTester` 无头视图测试 |
 | N0-2 | **terminal 插件 + docker exec PTY 对接**（最高风险）：`docker exec -it` 流接入 libghostty 终端组件，双向交互（vim/top） | **[P]** | ✅ **通过（2026-10-19）**：真实容器端到端验证，结论见 §7 D9；测试在 `docs/plans/2026-10-19-native-ui-spike/`（`-count=5` 稳定） |
-| N0-3 | 虚拟列表流式日志：docker logs 流（10k 行压测）增量渲染 + 过滤 | **[P]** | 内存平稳、滚动不卡 |
-| N0-4 | Bind/直调服务层范式 + `internal/docker` 复用验证（列容器/启停） | **[P]** | service 直调可用 |
-| N0-5 | 结论评审：N0-2 若失败 → 降级方案决策（§6-R1） | [S] | 结论写入 §7 |
+| N0-3 | 虚拟列表流式日志：docker logs 流（10k 行压测）增量渲染 + 过滤 | **[P]** | ⏳ 未做，作为 N2-3 的前置验证随该阶段执行 |
+| N0-4 | Bind/直调服务层范式 + `internal/docker` 复用验证（列容器/启停） | **[P]** | ✅ **达成（2026-10-19）**：结论改走 `internal/service` 直调（不需要 Bind/IPC），主机/容器方法 + 审计埋点带单测 |
+| N0-5 | 结论评审：N0-2 若失败 → 降级方案决策（§6-R1） | [S] | ✅ 结论写入 §7（D9） |
 
-### N1 · 应用骨架（~1 天，串行为主）
+### N1 · 应用骨架（~1 天，串行为主）——✅ 已完成（2026-10-19）
 
 | ID | 任务 | 并行 | 说明 |
 |----|------|------|------|
-| N1-1 | `cmd/desktop` 改造：去 webview/loopback/api-scheme/ws 插件，装配 native UI 窗口 | [S] | 生命周期（单实例/关窗隐藏/优雅退出）保留 |
-| N1-2 | `internal/service` 层：host/container 部分先行 + 审计埋点 | **[P]**（与 N1-3） | UI 唯一数据入口 |
-| N1-3 | app shell：Sidebar 导航 + 页面路由 + Toast/Confirm 基建 + 主题（亮暗） | **[P]**（与 N1-2） | N0-1 范式落地 |
+| N1-1 | `cmd/desktop` 改造：去 webview/loopback/api-scheme/ws 插件，装配 native UI 窗口 | [S] | ✅ 完成；`mygo.config.ts` 已同步去除前端字段（native UI 无需 devUrl/buildCommand/frontendDist） |
+| N1-2 | `internal/service` 层：host/container 部分先行 + 审计埋点 | **[P]**（与 N1-3） | ✅ 完成；审计语义沿用 Method/Path（如 `POST /containers/:id/start`），同步写入 |
+| N1-3 | app shell：Sidebar 导航 + 页面路由 + Toast/Confirm 基建 + 主题（亮暗） | **[P]**（与 N1-2） | ✅ 完成；Toast 经队列在 view 构建期弹出（Update 回调无 Context） |
 
 ### N2 · 页面移植（N1 后，四线并行）
 
 | ID | 任务 | 并行 | 对应映射 |
 |----|------|------|---------|
-| N2-1 | 主机管理页 + 表单 + 连接测试 + 主机树接入 shell | **[P]** | hosts |
-| N2-2 | 容器列表 + 详情（概览/日志/inspect） | **[P]** | containers |
-| N2-3 | exec 终端 + stats 流（依赖 N0-2/3 结论） | **[P]** | terminal/stats |
-| N2-4 | 镜像页（pull/push/build/layers/registry） | **[P]** | images |
-| N2-5 | 卷 + 网络 + 审计页 | **[P]** | volumes/networks/audit |
-| N2-6 | Compose 三页 + 原生目录选择 + YAML 编辑 | **[P]** | compose |
-| N2-7 | service 层补齐（image/volume/network/compose/audit）随各页面走 | 随上 | |
+| N2-1 | 主机管理页 + 表单 + 连接测试 + 主机树接入 shell | **[P]** | ✅ 完成（2026-10-19）：列表/新建/编辑/删除确认/测试连接/设默认/右键菜单 |
+| N2-2 | 容器列表 + 详情（概览/日志/inspect） | **[P]** | ◐ 基础版完成（2026-10-19）：列表 + 操作菜单 + 详情概览 tab；日志/终端/统计 tab 占位，归入 N2-3 |
+| N2-3 | exec 终端 + stats 流（依赖 N0-2/3 结论） | **[P]** | 待做；N0-3 虚拟日志验证随本阶段先行 |
+| N2-4 | 镜像页（pull/push/build/layers/registry） | **[P]** | 待做（占位页已挂路由） |
+| N2-5 | 卷 + 网络 + 审计页 | **[P]** | 待做（占位页已挂路由） |
+| N2-6 | Compose 三页 + 原生目录选择 + YAML 编辑 | **[P]** | 待做（占位页已挂路由） |
+| N2-7 | service 层补齐（image/volume/network/compose/audit）随各页面走 | 随上 | 待做 |
 
 ### N3 · 去 Web 对象清理（N2 后，[S]）
 

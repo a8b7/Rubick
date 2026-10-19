@@ -4,18 +4,25 @@
 
 ## 项目概述
 
-Rubick 是一个 Docker 容器管理平台，后端使用 Go，前端使用 Vue 3。提供 Web UI 来管理 Docker 主机、容器、镜像、卷、网络和 Docker Compose 项目。
+Rubick 是一个 Docker 容器管理平台，后端使用 Go。提供两种形态：
+
+- **macOS 桌面 App（主力形态）**：MyGo native UI（纯 Go、GPU 绘制、无 WebView），入口 `cmd/desktop`，界面在 `internal/ui`，数据经 `internal/service`
+- **浏览器模式**：Vue 3 前端 + Gin API（`cmd/server`），正在被 native UI 迁移逐步替代（见 `docs/plans/2026-10-11-native-ui-migration.md`）
+
+桌面 App 与浏览器模式复用 `internal/docker`、`internal/repository`、`internal/model`、`internal/crypto`、`internal/config`、`internal/database`。
 
 ## 项目架构
 
 ```
 Rubick/
-├── cmd/server/main.go           # 应用程序入口
+├── cmd/
+│   ├── desktop/main.go         # macOS 桌面 App 入口（MyGo native UI，无 WebView）
+│   └── server/main.go          # 浏览器模式入口（Gin API + 内嵌前端）
 ├── internal/
 │   ├── config/                  # 配置加载 (Viper)
 │   ├── crypto/                  # 敏感字段 AES 加密
-│   ├── database/                # SQLite 初始化 (GORM)
-│   ├── docker/                  # Docker 宥户端管理
+│   ├── database/                # SQLite 初始化 (GORM，纯 Go 驱动 glebarez/sqlite)
+│   ├── docker/                  # Docker 客户端管理
 │   │   ├── client.go            # ClientManager 单例，管理 Docker 连接
 │   │   ├── connection.go        # 连接接口
 │   │   ├── local.go             # 本地 Docker socket 连接
@@ -27,7 +34,9 @@ Rubick/
 │   │   ├── executor.go          # 命令执行器接口
 │   │   ├── local_executor.go    # 本地命令执行
 │   │   └── ssh_executor.go      # SSH 远程命令执行
-│   ├── handler/                 # HTTP 处理器 (Gin)
+│   ├── service/                 # 业务服务层（桌面 App UI 的唯一数据入口，带审计埋点）
+│   ├── ui/                      # 桌面 App native UI（package appui：app 骨架 + 页面；icons/ 内嵌 Lucide 图标）
+│   ├── handler/                 # HTTP 处理器 (Gin，浏览器模式专用)
 │   │   ├── router.go            # 路由定义
 │   │   ├── host_handler.go      # Docker 主机 CRUD
 │   │   ├── container_handler.go # 容器操作
@@ -88,10 +97,10 @@ Rubick/
 
 ### 后端 (Go)
 ```bash
-# 仅构建后端
+# 仅构建后端（服务器）
 make build
 
-# 开发模式运行
+# 开发模式运行（浏览器模式）
 make run
 
 # 运行测试
@@ -102,6 +111,13 @@ make deps
 
 # 清理构建产物
 make clean
+
+# 本地运行桌面 App（native UI，需 macOS）
+go build ./cmd/desktop && ./desktop
+
+# 打包 macOS App（.app + DMG，走 mygo CLI；见 mygo.config.ts）
+make app          # darwin/universal
+make app-arm64    # 仅本机架构，开发快速构建
 ```
 
 ### 前端 (Vue)
@@ -141,13 +157,17 @@ make run
 ## 核心模式
 
 ### 后端
-- **Handler → Repository → Model** 分层架构
+- **Handler → Repository → Model** 分层架构（浏览器模式）
+- **桌面 App：UI → Service → Docker/Repository**，`internal/service` 是 UI 唯一数据入口，
+  审计以 service 埋点保留（Method/Path 沿用 REST 语义，同步写入，审计查询无需改动）
+- **native UI 范式（internal/ui）**：view 函数从 state 构建界面，后台 goroutine 一律经
+  `Window.Update` 回主线程改状态；Toast 由队列在 view 构建期弹出；`ui.NewTester` 提供无头视图测试
 - Docker 客户端连接由 `docker.ClientManager` 单例管理，支持本地 socket、TCP 和 SSH 隧道
 - 命令执行器 (`local_executor.go`, `ssh_executor.go`) 用于运行 Docker Compose 命令
 - 敏感字段（SSH 密码、私钥）使用 `internal/crypto` 进行静态加密
-- WebSocket 端点用于实时容器/Compose 日志
+- WebSocket 端点用于实时容器/Compose 日志（浏览器模式）
 - GORM 钩子 (`BeforeCreate`, `AfterFind`) 透明处理加密/解密
-- 审计中间件记录所有 API 请求
+- 审计中间件记录所有 API 请求（浏览器模式）
 
 ### 前端
 - **Vue 3 + TypeScript + Vite 7**
@@ -196,6 +216,10 @@ make run
 
 ## 注意事项
 
-- SQLite 需要 CGO_ENABLED=1（使用 CGO sqlite 驱动）
-- 前端开发服务器运行在端口 3000，代理 API 到后端 8081
-- 生产构建通过 `internal/static` 将前端嵌入 Go 二进制文件
+- SQLite 使用纯 Go 驱动 `glebarez/sqlite`，服务端与桌面端均可 CGO_ENABLED=0 构建；
+  `make build` 保留 CGO=1 仅因历史习惯，非必需
+- 桌面 App 的应用名/identifier 等由 mygo CLI 链接期注入（`mygo build`/`mygo dev`）；
+  直接 `go run ./cmd/desktop` 时回退到可执行文件名，数据目录为 `~/Library/Application Support/<名称>`
+- 前端开发服务器运行在端口 3000，代理 API 到后端 8081（仅浏览器模式需要）
+- 生产构建通过 `internal/static` 将前端嵌入 Go 二进制（仅浏览器模式）
+- native UI 迁移进度与决策见 `docs/plans/2026-10-11-native-ui-migration.md`

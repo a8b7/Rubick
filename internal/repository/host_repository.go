@@ -53,6 +53,21 @@ func CreateHost(host *model.Host) error {
 	return database.GetDB().Create(host).Error
 }
 
+// toInt 兼容多种数值入参：HTTP JSON 解码后是 float64，
+// service 层直调传的是 int/int64，统一转 int。
+func toInt(v interface{}) (int, bool) {
+	switch n := v.(type) {
+	case float64:
+		return int(n), n > 0
+	case int:
+		return n, n > 0
+	case int64:
+		return int(n), n > 0
+	default:
+		return 0, false
+	}
+}
+
 // UpdateHost 按提交的字段更新主机（fields 为请求 JSON 解析后的映射，
 // 只更新出现的键，避免把未提交的 is_active/skip_tls_verify 等字段误清零）
 func UpdateHost(id string, fields map[string]interface{}) error {
@@ -88,15 +103,15 @@ func UpdateHost(id string, fields map[string]interface{}) error {
 		updateMap["skip_tls_verify"], _ = v.(bool)
 	}
 
-	// 数字字段（JSON 数字解析为 float64）
+	// 数字字段（JSON 数字解析为 float64；service 直调为 int）
 	if v, ok := fields["docker_port"]; ok {
-		if f, _ := v.(float64); f > 0 {
-			updateMap["docker_port"] = int(f)
+		if n, ok := toInt(v); ok {
+			updateMap["docker_port"] = n
 		}
 	}
 	if v, ok := fields["ssh_port"]; ok {
-		if f, _ := v.(float64); f > 0 {
-			updateMap["ssh_port"] = int(f)
+		if n, ok := toInt(v); ok {
+			updateMap["ssh_port"] = n
 		}
 	}
 
