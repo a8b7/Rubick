@@ -112,9 +112,37 @@ Rubick.app（纯 Go 二进制 + libghostty-vt 原生库[terminal 插件]，无 W
   `MYGO_UPDATER_PRIVATE_KEY`（见 docs/publish-updates.md）
 - universal 合并验证见 §7 D10
 
-### N5 · 回归 + 文档（N4 后）
+### N5 · 回归 + 文档（N4 后）——✅ 已完成（2026-10-19）
 
-- 功能对照回归（以 §3 映射表为清单）；README/迁移文档收尾
+**功能对照回归（§3 映射表逐项）：**
+
+| 映射项 | 结论 |
+|---|---|
+| Sidebar/HostTree | ✅ 侧栏主机分组树 + 折叠记忆 + 路由联动 |
+| containers 列表+detail 概览/logs/stats/terminal/files | ✅ 列表（过滤/操作菜单/创建对话框）+ 详情 5 tab |
+| LogViewer/StreamLog | ✅ 虚拟列表 + FollowEnd + 关键字过滤 + stderr/级别着色 + 环形缓冲（N0-3 验收并入） |
+| ContainerTerminal | ✅ terminal 插件 ↔ docker exec PTY（D9 适配器转正 internal/docker/exec_conn.go，^U 清行） |
+| ContainerStats + SparkLine | ✅ stats 流 + CPU/内存自绘折线 + 瞬时卡片 |
+| hosts Index/Form/Detail | ✅ 表格/新建/编辑/删除/测试连接/设默认 |
+| images（pull/push/build/layers/registry） | ✅ 全量 + 详情（inspect/history）；进度弹窗；仓库凭据管理 |
+| volumes/networks | ✅ 列表/创建/删除（详情以表格列呈现，未做独立详情弹层） |
+| compose 三页 | ✅ 列表/表单（内容+目录两种来源，原生目录选择）/详情（服务状态+日志流） |
+| audit | ✅ 方法/路径过滤 + 分页 |
+| DirBrowser/DirectoryUpload | ✅ 以原生目录/文件对话框替代（计划内简化） |
+| Confirm/Toast | ✅ AlertDialog + Context.Toast 队列 |
+| DockerStatusOverlay | ✅ 简化为页内错误条 + daemon 引导提示（errorBanner + dockerHint） |
+
+**有意的简化/差异（不阻塞）：**
+- 主机详情独立页未做（表单+表格已覆盖字段）；网络/卷无独立详情弹层
+- 创建容器为最小可用集（不含 healthcheck/sysctls 等高级项，可经 inspect 后续增量）
+- YAML 编辑无高亮（R3 结论），校验靠 compose up 报错回显
+
+**回归验证：** `go build ./...`、`go vet ./...`、`go test ./internal/...` 全绿
+（service 单测 + ui.NewTester 无头视图测试覆盖 shell/主机/容器/日志/镜像/卷/网络/Compose）；
+打包产物（arm64 + universal）实机启动通过。
+
+**文档收尾：** README 已更新为桌面 App 主形态；CLAUDE.md 已增补 App 架构；
+发版注意事项：updater 签名需 `MYGO_UPDATER_PRIVATE_KEY`（docs/publish-updates.md）。
 
 ### 并行度总览
 
@@ -155,7 +183,7 @@ N3 ─ N4 ─ N5
 | D7 | App 改用纯 Go UI，去除 Web 前端依赖 | ✅ 已确认（2026-10-11） |
 | D8 | Web 对象删除范围（§5 A 冻结 / B 删除） | ⏳ 待确认，默认 A |
 | D9 | N0-2 终端方案结论（R1 降级梯度选择） | ✅ **无需降级，直接用方案①（2026-10-19）**，见下方「D9 结论」 |
-| D10 | universal 打包（R5） | ⏳ arm64 先行可用；universal 合并由后台构建验证中，结论回写此处 |
+| D10 | universal 打包（R5） | ✅ **通过（2026-10-19）**：`go tool mygo build -platform darwin/universal` 产出 arm64+x86_64 双架构 Rubick.app（47.1MB）与 DMG；libghostty-vt.dylib 同为 universal（mygo 自动下载合并插件原生库），R5 风险消除 |
 
 ### D9 结论：terminal 插件 ↔ docker exec PTY 对接（N0-2，2026-10-19）
 
