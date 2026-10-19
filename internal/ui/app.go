@@ -18,7 +18,6 @@ import (
 
 	"rubick/internal/model"
 	"rubick/internal/service"
-	"rubick/internal/ui/icons"
 )
 
 // App 应用状态根。仅 主线程 读写其字段；
@@ -28,14 +27,20 @@ type App struct {
 	win    *mygo.Window
 	router *ui.Router
 
-	// 主机列表状态（sidebar 与主机页共享）
+	// 主机列表状态（侧栏树与主机页共享）
 	hosts        []model.Host
 	hostsErr     string
 	hostsLoading bool
-	// 侧栏每个主机 section 的展开状态（按 hostID 记忆）
-	sectionOpen map[string]*bool
 	// 是否已按默认主机完成首次路由
 	routed bool
+
+	// 侧栏资源树：展开状态 / 每主机资源缓存 / 选中标识 / 列表状态
+	expandedHosts  map[string]bool
+	expandedGroups map[string]bool
+	treeCache      map[string]*hostTreeCache
+	treeSelected   string
+	treeList       ui.ListState
+	treeRows       []treeRow
 
 	// 本地 Docker daemon 探测结果（页面顶部提示用）
 	docker service.DockerStatus
@@ -61,9 +66,11 @@ type App struct {
 // 默认主机的容器页（routeInitial），失败则落到主机管理页。
 func New(svc *service.Service) *App {
 	return &App{
-		svc:         svc,
-		router:      ui.NewRouter("/"),
-		sectionOpen: make(map[string]*bool),
+		svc:            svc,
+		router:         ui.NewRouter("/"),
+		expandedHosts:  map[string]bool{},
+		expandedGroups: map[string]bool{},
+		treeCache:      map[string]*hostTreeCache{},
 	}
 }
 
@@ -83,7 +90,7 @@ func (app *App) View(c *ui.Context) {
 	app.toastQueue = nil
 
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		app.sidebar(c)
+		app.treeView(c)
 		// 路由区：占满剩余宽度（MinWidth(0) 允许被表格等内容压缩）
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 			app.router.View(c, func(r *ui.Route) { app.route(c, r) })
@@ -143,40 +150,6 @@ func (app *App) route(c *ui.Context, r *ui.Route) {
 	default:
 		app.launchView(c, r)
 	}
-}
-
-// sidebar 左侧导航：主机管理 + 每个主机的资源分组。
-func (app *App) sidebar(c *ui.Context) {
-	page := app.router.Path()
-	sb := ui.Sidebar(c, &page, func() {
-		ui.SidebarSection(c, "主机", nil, func() {
-			ui.SidebarItem(c, "/hosts", icons.Server, "主机管理")
-		})
-		for i := range app.hosts {
-			h := &app.hosts[i]
-			ui.SidebarSection(c, h.Name, app.hostSectionOpen(h.ID), func() {
-				ui.SidebarItem(c, "/h/"+h.ID+"/containers", icons.Box, "容器")
-				ui.SidebarItem(c, "/h/"+h.ID+"/images", icons.HardDrive, "镜像")
-				ui.SidebarItem(c, "/h/"+h.ID+"/volumes", icons.Database, "卷")
-				ui.SidebarItem(c, "/h/"+h.ID+"/networks", icons.Network, "网络")
-				ui.SidebarItem(c, "/h/"+h.ID+"/compose", icons.Layers, "Compose")
-			})
-		}
-	}).Width(216)
-	if sb.Changed() {
-		app.router.Push(page)
-	}
-}
-
-// hostSectionOpen 返回主机 section 的展开状态指针（懒创建，默认展开）。
-func (app *App) hostSectionOpen(hostID string) *bool {
-	open, ok := app.sectionOpen[hostID]
-	if !ok {
-		v := true
-		app.sectionOpen[hostID] = &v
-		open = &v
-	}
-	return open
 }
 
 // launchView 初始页：主机加载中的骨架提示。

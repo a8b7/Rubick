@@ -143,3 +143,9 @@ var (
 	// CircleAlert 警告
 	CircleAlert = ui.MustParseSVG(circleAlertRaw)
 )
+
+//go:embed svg/chevron-right.svg
+var chevronRightRaw []byte
+
+// ChevronRight 展开/收起箭头（配合 Rotate 使用）
+var ChevronRight = ui.MustParseSVG(chevronRightRaw)

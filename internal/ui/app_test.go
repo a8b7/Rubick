@@ -37,6 +37,14 @@ func TestMain(m *testing.M) {
 func newTestApp(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
 
+	app := newTestAppState(t)
+	tt := ui.NewTester(app.View, 1080, 720)
+	return app, tt
+}
+
+func newTestAppState(t *testing.T) *App {
+	t.Helper()
+
 	app := New(service.New())
 	// 预置主机状态（跳过异步加载），router 禁用过渡便于断言
 	app.hosts = []model.Host{
@@ -44,50 +52,50 @@ func newTestApp(t *testing.T) (*App, *ui.Tester) {
 		{ID: "h2", Name: "prod", Type: "tcp", Host: "10.0.0.8", DockerPort: 2375},
 	}
 	app.router.Transition = ui.TransitionNone
-	tt := ui.NewTester(app.View, 1080, 720)
-	return app, tt
+	return app
 }
 
-// TestSidebarNavigation 侧栏导航：点击主机分组下的条目切换路由并渲染对应页面。
+// TestSidebarNavigation 侧栏资源树：点击主机行展开资源组；页面导航经 router。
 func TestSidebarNavigation(t *testing.T) {
 	app, tt := newTestApp(t)
 
-	// 初始路由到默认主机容器页（routeInitial 依赖加载流程，这里直接 Push）
-	app.router.Push("/hosts")
-	if err := tt.Click("主机管理"); err != nil {
-		t.Fatalf("点击主机管理: %v", err)
+	// 侧栏应显示预置主机行
+	if !tt.HasText("local") || !tt.HasText("prod") {
+		t.Fatalf("侧栏缺少主机行, texts=%q", tt.Texts())
 	}
+
+	// 点击主机行 → 展开 5 个资源组（懒加载在 Tester 下静默失败，组行照常出现）
+	if err := tt.Click("local"); err != nil {
+		t.Fatalf("点击主机行: %v", err)
+	}
+	if !app.expandedHosts["h1"] {
+		t.Fatal("主机行点击应展开")
+	}
+	tt.Frame()
+	for _, want := range []string{"镜像", "卷", "网络", "Compose"} {
+		if !tt.HasText(want) {
+			t.Fatalf("资源组缺少 %q, texts=%q", want, tt.Texts())
+		}
+	}
+
+	// 再点一次收起
+	if err := tt.Click("local"); err != nil {
+		t.Fatalf("再次点击主机行: %v", err)
+	}
+	if app.expandedHosts["h1"] {
+		t.Fatal("再次点击应收起")
+	}
+
+	// 路由导航到主机管理页（树右键菜单「主机管理」的等价路径）
+	app.router.Push("/hosts")
+	tt.Frame()
 	if got := app.router.Path(); got != "/hosts" {
 		t.Fatalf("router = %s, want /hosts", got)
 	}
-	// 主机页应展示预置主机
 	for _, want := range []string{"local", "prod"} {
 		if !tt.HasText(want) {
 			t.Fatalf("主机列表缺少 %s, texts=%q", want, tt.Texts())
 		}
-	}
-
-	// 「镜像」占位页：两个主机都有同名条目，tester 点击第一个
-	// （h1 分组默认展开且在前），断言路由落在 h1
-	if err := tt.Click("镜像"); err != nil {
-		t.Fatalf("点击镜像: %v", err)
-	}
-	if got := app.router.Path(); got != "/h/h1/images" {
-		t.Fatalf("router = %s, want /h/h1/images", got)
-	}
-	if !tt.HasText("拉取镜像") {
-		t.Fatalf("镜像页未渲染, texts=%q", tt.Texts())
-	}
-
-	// 容器页路由（容器列表加载依赖 docker， Tester 下失败展示错误条即可）
-	if err := tt.Click("容器"); err != nil {
-		t.Fatalf("点击容器: %v", err)
-	}
-	if got := app.router.Path(); got != "/h/h1/containers" {
-		t.Fatalf("router = %s, want /h/h2/containers", got)
-	}
-	if !tt.HasText("local · 容器") {
-		t.Fatalf("容器页标题未渲染, texts=%q", tt.Texts())
 	}
 }
 
@@ -124,7 +132,7 @@ func TestHostFormCreatesHost(t *testing.T) {
 // TestContainerLogsTab 日志 tab 渲染：合成日志行直接入状态，验证虚拟列表
 // 构建不 panic、行内容与行数标签可见（不经 docker，流式路径由实机验证）。
 func TestContainerLogsTab(t *testing.T) {
-	app, _ := newTestApp(t)
+	app, tt := newTestApp(t)
 
 	d := &app.detailPage
 	d.hostID, d.id = "h1", "c1"
@@ -136,7 +144,7 @@ func TestContainerLogsTab(t *testing.T) {
 	})
 	d.log.on = true // 跳过自动开流（Tester 下无窗口本就不会开，这里显式表达意图）
 
-	tt := ui.NewTester(app.View, 1080, 720)
+	tt.Frame()
 	app.router.Push("/h/h1/containers/c1")
 	tt.Frame()
 
@@ -149,7 +157,7 @@ func TestContainerLogsTab(t *testing.T) {
 
 // TestImagesPage 镜像页渲染：合成镜像列表，验证表格/过滤/工具条可见。
 func TestImagesPage(t *testing.T) {
-	app, _ := newTestApp(t)
+	app, tt := newTestApp(t)
 
 	app.imagesPage.hostID = "h1"
 	app.imagesPage.items = []docker.ImageInfo{
@@ -157,7 +165,6 @@ func TestImagesPage(t *testing.T) {
 		{ID: "sha256:fff000111222", RepoTags: nil, Size: 5 * 1024 * 1024, Created: 1700000000},
 	}
 
-	tt := ui.NewTester(app.View, 1080, 720)
 	app.router.Push("/h/h1/images")
 	tt.Frame()
 
@@ -178,7 +185,7 @@ func TestImagesPage(t *testing.T) {
 
 // TestResourcesPages 卷/网络/审计页渲染（合成数据，不经 docker/DB 查询）。
 func TestResourcesPages(t *testing.T) {
-	app, _ := newTestApp(t)
+	app, tt := newTestApp(t)
 
 	app.volumesPage.hostID = "h1"
 	app.volumesPage.items = []docker.VolumeInfo{
@@ -188,8 +195,6 @@ func TestResourcesPages(t *testing.T) {
 	app.networksPage.items = []docker.DockerNetwork{
 		{ID: "n1", Name: "bridge", Driver: "bridge", IPAM: docker.IPAMInfo{Config: []docker.IPAMConfig{{Subnet: "172.17.0.0/16"}}}},
 	}
-
-	tt := ui.NewTester(app.View, 1080, 720)
 
 	app.router.Push("/h/h1/volumes")
 	tt.Frame()
@@ -210,7 +215,7 @@ func TestResourcesPages(t *testing.T) {
 
 // TestComposePages Compose 列表/表单/详情渲染（合成项目数据）。
 func TestComposePages(t *testing.T) {
-	app, _ := newTestApp(t)
+	app, tt := newTestApp(t)
 
 	app.composeList.hostID = "h1"
 	app.composeList.items = []model.ComposeProject{
@@ -221,8 +226,6 @@ func TestComposePages(t *testing.T) {
 	app.composeDetail.hostID = "h1"
 	app.composeDetail.id = "p1"
 	app.composeDetail.proj = &app.composeList.items[0]
-
-	tt := ui.NewTester(app.View, 1080, 720)
 
 	app.router.Push("/h/h1/compose")
 	tt.Frame()

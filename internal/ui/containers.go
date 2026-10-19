@@ -196,6 +196,8 @@ func (app *App) containerAction(action, id string) {
 			if app.detailPage.id == id {
 				app.loadContainerDetail()
 			}
+			// 侧栏树的容器状态同步
+			app.invalidateTreeHost(hostID)
 		})
 	}()
 }
@@ -275,7 +277,7 @@ func (app *App) containerDetailView(c *ui.Context, r *ui.Route, hostID, id strin
 			}
 		})
 
-		ui.Tabs(c, &d.tab, "概览", "日志", "终端", "统计", "文件")
+		ui.Tabs(c, &d.tab, "基础信息", "日志", "终端", "统计", "文件")
 		switch d.tab {
 		case 0:
 			app.containerOverview(c)
