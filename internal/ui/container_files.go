@@ -93,7 +93,14 @@ func (app *App) containerFilesView(c *ui.Context) {
 				if file.IsDir {
 					ui.Icon(c, icons.Folder).TextColor(t.Accent)
 				}
-				ui.Text(c, file.Name).SingleLine()
+				name := ui.Text(c, file.Name).SingleLine()
+				if file.IsDir {
+					// 目录单击即进入（双击/回车亦可，见下方 Submitted）
+					name.Cursor(ui.CursorPointer).OnClick(func() {
+						f.path = strings.TrimSuffix(file.Path, "/")
+						app.loadContainerFiles()
+					})
+				}
 			}).ContextMenu(func(m *ui.Menu) {
 				if file.IsDir {
 					if m.Item("打开目录").Chosen() {

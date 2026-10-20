@@ -283,6 +283,17 @@ func (app *App) treeRowView(c *ui.Context, row treeRow) {
 		})
 	case treeSub:
 		el.OnClick(func() { app.toggleTreeSub(strings.TrimPrefix(row.key, "s:")) })
+		el.ContextMenu(func(m *ui.Menu) {
+			if m.Item("全部启动").Chosen() {
+				app.composeSubAction("start", row)
+			}
+			if m.Item("全部重启").Chosen() {
+				app.composeSubAction("restart", row)
+			}
+			if m.Item("全部停止").Chosen() {
+				app.composeSubAction("stop", row)
+			}
+		})
 	case treeItem:
 		r := row
 		el.OnClick(func() { app.selectTree(r) })
@@ -505,6 +516,65 @@ func (app *App) containerTreeAction(action, hostID, id string) {
 				app.loadContainers()
 			}
 			if app.detailPage.id == id {
+				app.loadContainerDetail()
+			}
+		})
+	}()
+}
+
+// composeSubAction 批量启停一个 compose 项目的全部容器（树上子分组右键）。
+func (app *App) composeSubAction(action string, row treeRow) {
+	cache := app.treeCache[row.hostID]
+	if cache == nil {
+		return
+	}
+	var containers []docker.ContainerInfo
+	groups, standalone := containerComposeGroups(cache.container)
+	if strings.HasSuffix(row.key, ":__standalone__") {
+		containers = standalone
+	} else {
+		proj := row.name
+		for _, g := range groups {
+			if g.name == proj {
+				containers = g.containers
+				break
+			}
+		}
+	}
+	if len(containers) == 0 {
+		return
+	}
+	hostID := row.hostID
+	count := len(containers)
+	go func() {
+		ctx := context.Background()
+		var failed []string
+		for _, ct := range containers {
+			var err error
+			switch action {
+			case "start":
+				err = app.svc.StartContainer(ctx, hostID, ct.ID)
+			case "stop":
+				err = app.svc.StopContainer(ctx, hostID, ct.ID, nil)
+			case "restart":
+				err = app.svc.RestartContainer(ctx, hostID, ct.ID, nil)
+			}
+			if err != nil {
+				failed = append(failed, ct.Name+": "+err.Error())
+			}
+		}
+		app.update(func() {
+			if len(failed) > 0 {
+				app.showToast(fmt.Sprintf("部分失败（%d/%d）：%s", len(failed), count, strings.Join(failed, "；")))
+			} else {
+				app.showToast(fmt.Sprintf("%d 个容器已全部%s", count,
+					map[string]string{"start": "启动", "stop": "停止", "restart": "重启"}[action]))
+			}
+			app.invalidateTreeHost(hostID)
+			if app.containersPage.hostID == hostID {
+				app.loadContainers()
+			}
+			if app.detailPage.hostID == hostID {
 				app.loadContainerDetail()
 			}
 		})

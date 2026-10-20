@@ -3,6 +3,7 @@ package appui
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -416,11 +417,16 @@ func (app *App) containerDashboardView(c *ui.Context) {
 				})
 			}
 
-			// 标签
+			// 标签（map 遍历顺序随机，必须按 key 排序，否则每帧乱序闪烁）
 			if len(info.Labels) > 0 {
+				keys := make([]string, 0, len(info.Labels))
+				for k := range info.Labels {
+					keys = append(keys, k)
+				}
+				sort.Strings(keys)
 				dashSection(c, "标签", func() {
-					for k, v := range info.Labels {
-						dashLine(c, k, v)
+					for _, k := range keys {
+						dashLine(c, k, info.Labels[k])
 					}
 				})
 			}
