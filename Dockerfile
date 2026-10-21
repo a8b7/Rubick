@@ -1,28 +1,4 @@
-# ============ 阶段1: 构建前端 ============
-FROM node:22-alpine AS frontend-builder
-
-WORKDIR /app/web
-
-# 利用缓存：先复制依赖清单 + pnpm 配置（allowBuilds/supply-chain 策略）
-COPY web/package.json web/pnpm-lock.yaml* web/package-lock.json* web/pnpm-workspace.yaml web/.npmrc ./
-
-# 安装依赖（优先 pnpm frozen-lockfile，其次 npm ci）
-# pnpm 版本由 web/package.json 的 packageManager 字段固定（corepack 自动匹配）；
-# 供应链策略(minimum-release-age)与构建白名单(allowBuilds)分别来自 web/.npmrc 与 web/pnpm-workspace.yaml
-RUN if [ -f pnpm-lock.yaml ]; then \
-      corepack enable \
-      && pnpm install --frozen-lockfile; \
-    elif [ -f package-lock.json ]; then \
-      npm ci; \
-    else \
-      npm install; \
-    fi
-
-# 复制前端源码并构建
-COPY web/ ./
-RUN pnpm run build
-
-# ============ 阶段2: 构建后端 ============
+# ============ 阶段1: 构建后端 ============
 FROM golang:1.24-alpine AS backend-builder
 
 RUN apk add --no-cache gcc musl-dev
@@ -37,9 +13,6 @@ RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 
-# 将前端构建产物复制到 static 目录
-COPY --from=frontend-builder /app/web/dist ./internal/static/dist
-
 # 构建后端二进制（CGO 启用，因为 SQLite 依赖）
 ARG VERSION=dev
 ARG BUILD_TIME=unknown
@@ -47,7 +20,7 @@ RUN CGO_ENABLED=1 CGO_CFLAGS="-D_LARGEFILE64_SOURCE" go build \
     -ldflags "-X main.Version=${VERSION} -X main.BuildTime=${BUILD_TIME}" \
     -o /app/bin/rubick ./cmd/server
 
-# ============ 阶段3: 运行镜像 ============
+# ============ 阶段2: 运行镜像 ============
 FROM alpine:3.21
 
 # 运行时依赖：docker-cli（compose 命令执行）、ca-certificates、tzdata

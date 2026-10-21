@@ -1,4 +1,4 @@
-.PHONY: all build run start clean test deps frontend-build build-full docker-build docker-up docker-down docker-logs app app-arm64 app-clean
+.PHONY: all build run start clean test deps docker-build docker-up docker-down docker-logs app app-arm64 app-clean
 
 APP_NAME := rubick
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
@@ -34,16 +34,7 @@ deps:
 	go mod download
 	go mod tidy
 
-# 前端构建
-frontend-build:
-	cd web && npm install && npm run build
-	rm -rf internal/static/dist
-	cp -r web/dist internal/static/
-
-# 完整构建（包含前端）
-build-full: frontend-build build
-
-# Docker 构建
+# Docker 构建（纯 API 服务，无前端）
 docker-build:
 	docker compose build --build-arg VERSION=$(VERSION) --build-arg BUILD_TIME=$(BUILD_TIME)
 

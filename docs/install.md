@@ -1,6 +1,9 @@
 # 部署安装指南
 
-本文档详细介绍 Rubick 的安装部署方法。
+本文档详细介绍 Rubick API 服务（`cmd/server`）的安装部署方法。
+
+> Rubick 的主力形态是 **macOS 桌面 App**（native UI），其安装说明见 [macOS 安装指南](install-macos.md)。
+> API 服务面向远程/多用户部署场景，只提供纯 API，不含 Web 界面。
 
 ## 目录
 
@@ -16,9 +19,7 @@
 
 | 依赖 | 版本 | 说明 |
 |------|------|------|
-| Go | 1.24+ | 后端编译运行 |
-| Node.js | 20+ | 前端编译 |
-| pnpm | 9+ | 前端包管理器 |
+| Go | 1.24+ | 编译运行 |
 | Docker | 任意 | 被管理的 Docker 服务 |
 
 ### 可选依赖
@@ -34,12 +35,10 @@
 
 ```bash
 # 使用 Homebrew
-brew install go node pnpm
+brew install go
 
 # 验证安装
 go version
-node --version
-pnpm --version
 ```
 
 #### Ubuntu/Debian
@@ -49,23 +48,12 @@ pnpm --version
 wget https://go.dev/dl/go1.24.0.linux-amd64.tar.gz
 sudo tar -C /usr/local -xzf go1.24.0.linux-amd64.tar.gz
 export PATH=$PATH:/usr/local/go/bin
-
-# 安装 Node.js 和 pnpm
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt-get install -y nodejs
-npm install -g pnpm
 ```
 
 #### CentOS/RHEL
 
 ```bash
-# 安装 Go
 sudo yum install golang
-
-# 安装 Node.js
-curl -fsSL https://rpm.nodesource.com/setup_20.x | sudo bash -
-sudo yum install -y nodejs
-npm install -g pnpm
 ```
 
 ### 2. 获取源码
@@ -75,42 +63,12 @@ git clone https://github.com/yourusername/rubick.git
 cd rubick
 ```
 
-### 3. 编译前端
-
-```bash
-cd web
-
-# 安装依赖
-pnpm install
-
-# 构建生产版本
-pnpm build
-
-# 返回项目根目录
-cd ..
-```
-
-构建产物将输出到 `web/dist` 目录，会被自动嵌入到后端二进制文件中。
-
-### 4. 编译后端
+### 3. 编译
 
 #### 使用 Makefile（推荐）
 
 ```bash
-# 编译当前平台
 make build
-
-# 编译所有平台
-make build-all
-
-# 编译 Linux AMD64
-make build-linux-amd64
-
-# 编译 macOS AMD64
-make build-darwin-amd64
-
-# 编译 macOS ARM64 (Apple Silicon)
-make build-darwin-arm64
 ```
 
 #### 手动编译
@@ -122,12 +80,12 @@ BUILD_TIME=$(date -u '+%Y-%m-%d_%H:%M:%S')
 
 # 编译
 go build -ldflags "-X main.Version=$VERSION -X main.BuildTime=$BUILD_TIME" \
-  -o bin/rubick cmd/server/main.go
+  -o bin/rubick ./cmd/server
 ```
 
 编译后的二进制文件位于 `bin/rubick`。
 
-### 5. 运行
+### 4. 运行
 
 #### 直接运行
 
@@ -135,7 +93,7 @@ go build -ldflags "-X main.Version=$VERSION -X main.BuildTime=$BUILD_TIME" \
 ./bin/rubick
 ```
 
-默认监听 `0.0.0.0:8080`。
+默认监听 `0.0.0.0:8081`，健康检查 `http://localhost:8081/api/v1/health`。
 
 #### 指定配置文件
 
@@ -149,49 +107,17 @@ go build -ldflags "-X main.Version=$VERSION -X main.BuildTime=$BUILD_TIME" \
 # 使用 nohup
 nohup ./bin/rubick > rubick.log 2>&1 &
 
-# 或使用 systemd（推荐生产环境）
+# 或使用 systemd（推荐生产环境），见下文「系统服务配置」
 ```
 
 ## Docker 部署
 
-### 使用预构建镜像
+### 使用 Docker Compose（推荐）
+
+项目根目录已提供 `docker-compose.yml`：
 
 ```bash
-docker run -d \
-  --name rubick \
-  --restart unless-stopped \
-  -p 8080:8080 \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  -v $(pwd)/data:/app/data \
-  rubick:latest
-```
-
-### Docker Compose
-
-创建 `docker-compose.yaml`:
-
-```yaml
-version: '3.8'
-
-services:
-  rubick:
-    image: rubick:latest
-    container_name: rubick
-    restart: unless-stopped
-    ports:
-      - "8080:8080"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - ./data:/app/data
-    environment:
-      - RUBICK_SERVER_PORT=8080
-      - RUBICK_DATABASE_PATH=/app/data/rubick.db
-```
-
-启动：
-
-```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 ### 自行构建镜像
@@ -203,9 +129,10 @@ docker build -t rubick:latest .
 # 运行
 docker run -d \
   --name rubick \
-  -p 8080:8080 \
+  --restart unless-stopped \
+  -p 8081:8081 \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  -v ./data:/app/data \
+  -v $(pwd)/data:/app/data \
   rubick:latest
 ```
 
@@ -217,7 +144,7 @@ Rubick 使用 YAML 格式的配置文件，默认路径为 `configs/config.yaml`
 
 ```yaml
 server:
-  port: 8080                    # HTTP 服务端口
+  port: 8081                    # HTTP 服务端口
   host: "0.0.0.0"              # 监听地址
   mode: "release"              # 运行模式: debug/release
 
@@ -290,23 +217,7 @@ sqlite3 data/rubick.db ".backup 'data/rubick.db.backup'"
 
 ## 常见问题
 
-### 前端构建失败
-
-**问题**: `pnpm build` 报错
-
-**解决**:
-```bash
-# 清理缓存
-rm -rf web/node_modules
-rm -rf web/dist
-
-# 重新安装
-cd web
-pnpm install
-pnpm build
-```
-
-### 后端编译失败
+### 编译失败
 
 **问题**: `go build` 报错
 
@@ -348,7 +259,7 @@ make build
 **解决**:
 ```bash
 # 查找占用端口的进程
-lsof -i :8080
+lsof -i :8081
 
 # 或更换端口
 export RUBICK_SERVER_PORT=3000
@@ -364,7 +275,7 @@ export RUBICK_SERVER_PORT=3000
 2. 检查反向代理配置（如使用 Nginx）：
    ```nginx
    location /api/v1/ws {
-       proxy_pass http://localhost:8080;
+       proxy_pass http://localhost:8081;
        proxy_http_version 1.1;
        proxy_set_header Upgrade $http_upgrade;
        proxy_set_header Connection "upgrade";
@@ -404,38 +315,6 @@ sudo systemctl start rubick
 sudo systemctl status rubick
 ```
 
-### LaunchAgent（macOS）
-
-创建 `~/Library/LaunchAgents/com.rubick.app.plist`:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>com.rubick.app</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>/opt/rubick/bin/rubick</string>
-    </array>
-    <key>WorkingDirectory</key>
-    <string>/opt/rubick</string>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>KeepAlive</key>
-    <true/>
-</dict>
-</plist>
-```
-
-启用：
-
-```bash
-launchctl load ~/Library/LaunchAgents/com.rubick.app.plist
-launchctl start com.rubick.app
-```
-
 ## 升级
 
 ### 源码升级
@@ -445,7 +324,6 @@ launchctl start com.rubick.app
 git pull origin main
 
 # 重新编译
-cd web && pnpm install && pnpm build && cd ..
 make build
 
 # 重启服务
@@ -459,6 +337,6 @@ sudo systemctl restart rubick
 docker pull rubick:latest
 
 # 重启容器
-docker-compose down
-docker-compose up -d
+docker compose down
+docker compose up -d
 ```

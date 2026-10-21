@@ -18,7 +18,7 @@ const config = {
   // 无 git tag（git describe 不可用），先用 0.1.0，发版时随 tag 更新
   version: "0.1.0",
 
-  // Go 入口：native UI 壳在 cmd/desktop（浏览器模式入口 cmd/server 不受影响）。
+  // Go 入口：native UI 壳在 cmd/desktop（API 服务入口 cmd/server 不受影响）。
   // 注意必须带 "./" 前缀：mygo CLI 直接把它传给 `go build <main>`，
   // 不带 ./ 时 `cmd/...` 会命中 GOROOT/src/cmd 的 std 包而报 not in std。
   main: "./cmd/desktop",

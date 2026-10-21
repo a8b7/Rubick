@@ -57,7 +57,6 @@ App 内置自动更新（ed25519 清单签名，不依赖 Apple 账号）。更�
 **前置要求**
 
 - Go 1.27+（低版本可设 `GOTOOLCHAIN=auto` 自动下载）
-- pnpm（前端构建用）
 - MyGo CLI：项目已通过 `go.mod` 的 `tool` 指令固定版本，用 `go tool mygo` 调用，无需单独安装
 
 **构建**
@@ -68,7 +67,7 @@ make app-arm64    # 仅本机 arm64（开发快速构建）
 make app-clean    # 清理 build/ 与 .mygo/
 ```
 
-前端构建（`pnpm --dir web run build`）由 MyGo 的 `buildCommand` 自动执行，无需手动先跑。
+native UI 为纯 Go 界面，`mygo build` 直接编译 Go 二进制并打包，无需任何前端构建步骤。
 
 **产物位置**
 

@@ -1,14 +1,10 @@
 # 构建产物
 bin/
+build/
 *.exe
 *.dll
 *.so
 *.dylib
-
-# 前端
-web/node_modules/
-web/dist/
-web/.vite/
 
 # 数据
 data/
@@ -50,19 +46,8 @@ docker-compose*.yml
 # 其他
 scripts/
 rubick
-ab.sh
 server*.log
 
-# 本地缓存与 E2E 测试产物
+# 本地缓存
 .gocache/
-.ab-home/
-.ab-chrome-profile/
-.chrome-test/
-.chrome-e2e/
-.npm-cache/
-.pnpm-store/
-e2e-*.png
-e2e-*.js
-e2e-*.sh
-node_modules/
-internal/static/dist/
+.mygo/

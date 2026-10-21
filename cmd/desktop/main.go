@@ -1,6 +1,6 @@
 // Rubick macOS 桌面 App 入口（MyGo native UI，纯 Go 无 WebView）。
 //
-// 与浏览器模式入口 cmd/server 的关系：复用 internal/config、database、docker
+// 与 API 服务入口 cmd/server 的关系：复用 internal/config、database、docker
 // 与 service 数据层（internal/service）；UI 为 internal/ui 的 native 视图。
 // 原「壳版」的 webview 通路（api:// scheme、loopback HTTP、WS 插件、
 // gin 路由）已随 native UI 迁移移除（迁移计划 N1-1）。

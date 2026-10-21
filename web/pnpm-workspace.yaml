@@ -1,8 +1,0 @@
-packages:
-  - .
-allowBuilds:
-  esbuild: true
-  vue-demi: true
-minimumReleaseAgeExclude:
-  - '@mygo-plugins/websocket@0.3.7'
-  - mygo-runtime@0.3.7

@@ -1,5 +1,6 @@
 # Binaries
 bin/
+rubick
 rubick_server
 *.exe
 *.exe~
@@ -34,11 +35,6 @@ configs/config.local.yaml
 *.log
 logs/
 
-# Frontend
-web/node_modules/
-web/dist/
-web/.vite/
-
 # Secrets
 *.pem
 *.key
@@ -57,10 +53,7 @@ id_rsa*
 # Go build cache
 .gocache/
 
-# Vite build metadata (not needed at runtime)
-internal/static/dist/.vite/
-
-# 本地 E2E/调试产物（不入库，与 .dockerignore 保持一致）
+# 本地 E2E/调试产物（历史 web E2E 遗留，不入库）
 ab.sh
 .chrome-e2e/
 .chrome-test/
@@ -70,6 +63,9 @@ e2e-*.js
 e2e-*.sh
 e2e-*.png
 gui-test-screenshots/
+
+# Cindy 子代理工作树（本地产物不入库）
+.cindy-worktrees/
 
 # MyGo (macOS app) tooling artifacts
 .mygo/

@@ -2,7 +2,7 @@
 // Docker 客户端管理与 internal/repository 的持久化，向 internal/ui 提供
 // 与具体 UI 框架无关的业务方法。
 //
-// App 模式不再经过 HTTP（internal/handler 仅供 cmd/server 浏览器模式复用），
+// App 模式不再经过 HTTP（internal/handler 仅供 cmd/server API 服务复用），
 // 原审计中间件的能力改为本层的 audit 埋点保留（见 audit.go）。
 package service
 

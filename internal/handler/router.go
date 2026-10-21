@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"rubick/internal/static"
 )
 
 // Router 路由管理
@@ -79,55 +78,15 @@ func (r *Router) Setup() *gin.Engine {
 		api.GET("/ws/events", EventsWS)
 	}
 
-	// 静态文件服务
-	r.setupStaticFiles()
+	// 未知路由：纯 API 服务，无前端 SPA fallback，统一返回 JSON 404
+	r.engine.NoRoute(func(c *gin.Context) {
+		c.JSON(http.StatusNotFound, gin.H{
+			"code":    404,
+			"message": "路由不存在",
+		})
+	})
 
 	return r.engine
-}
-
-// setupStaticFiles 设置静态文件服务
-func (r *Router) setupStaticFiles() {
-	distFS, err := static.GetDistFS()
-	if err != nil {
-		// 如果没有前端构建产物，跳过静态文件服务
-		return
-	}
-
-	// Favicon
-	r.engine.GET("/favicon.svg", func(c *gin.Context) {
-		data, err := static.GetFavicon()
-		if err != nil {
-			c.Status(http.StatusNotFound)
-			return
-		}
-		c.Data(http.StatusOK, "image/svg+xml", data)
-	})
-
-	// 静态资源文件
-	r.engine.GET("/assets/*filepath", func(c *gin.Context) {
-		c.FileFromFS(c.Request.URL.Path, http.FS(distFS))
-	})
-
-	// SPA fallback - 所有非 API 路由返回 index.html
-	r.engine.NoRoute(func(c *gin.Context) {
-		// 如果是 API 请求但路由不存在，返回 404
-		if len(c.Request.URL.Path) >= 4 && c.Request.URL.Path[:4] == "/api" {
-			c.JSON(http.StatusNotFound, gin.H{
-				"code":    404,
-				"message": "路由不存在",
-			})
-			return
-		}
-
-		// 其他请求返回 index.html（SPA 路由）
-		indexHTML, err := static.GetIndexHTML()
-		if err != nil {
-			c.String(http.StatusInternalServerError, "无法加载前端页面")
-			return
-		}
-
-		c.Data(http.StatusOK, "text/html; charset=utf-8", indexHTML)
-	})
 }
 
 // setupHostRoutes 设置主机管理路由

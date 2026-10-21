@@ -108,7 +108,7 @@ gh release edit desktop-v0.1.0 --draft=false --latest=false
 
 - **Secret**：`MYGO_UPDATER_PRIVATE_KEY` = `mygo-update.key` 的**文件内容**（不是路径）。
 - **Tag 触发**：workflow 的 `on.push.tags` 用 `desktop-v*`；构建上传以 `mygo.config.ts` 的 version + tagPrefix 为准，发布步骤用 `--draft=false --latest=false`。
-- **Runner**：macOS 构建（签名/DMG）必须在 `macos-latest`；本项目前端构建用 pnpm，runner 需装 Node + pnpm。
+- **Runner**：macOS 构建（签名/DMG）必须在 `macos-latest`；构建为纯 Go（`go tool mygo`），无需 Node/pnpm。
 - **权限**：`contents: write`（创建 draft、上传产物、API 查旧版本做 delta）。
 - 参考官方模板：[mygo docs/github-actions.md](https://github.com/egoist/mygo/blob/main/docs/github-actions.md)（矩阵构建、版本一致性检查、`publish` job 的写法可直接套用，把 tag 前缀换成 `desktop-v` 即可）。Apple 公证将来启用时的配置也见该文档（本项目当前 ad-hoc，见迁移计划 §7 D3）。
 
